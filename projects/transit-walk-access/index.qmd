@@ -7,7 +7,16 @@ subtitle: "Ridership-weighted walk distance and time from MAZs to transit stops"
 
 For each MAZ representative point, find the transit stops within a cutoff
 walk distance and compute the average walk distance and walk time to those
-stops, weighted by each stop's ridership. Method details to follow.
+stops, weighted by each stop's ridership.
+
+## Method
+
+- **Origins**: one representative point per MAZ (`representative_point()`,
+  guaranteed to fall inside the polygon), from the `WasatchFrontMAZ` service.
+- **Distance**: straight-line (Euclidean) in EPSG:26912 metres, converted to
+  miles internally -- no reprojection.
+- **Cutoff**: stops within 2 miles of the MAZ point.
+- **Weighting**: each stop's TDM ridership (stop and ridership files TBD).
 
 ## Load data
 
@@ -21,5 +30,10 @@ maz.shape
 ```
 
 ```{python}
-maz.head()
+M_PER_MI = 1609.344
+CUTOFF_MI = 2.0
+
+maz_pts = maz[["MAZID", "TAZID", "geometry"]].copy()
+maz_pts["geometry"] = maz.representative_point()
+maz_pts.head()
 ```

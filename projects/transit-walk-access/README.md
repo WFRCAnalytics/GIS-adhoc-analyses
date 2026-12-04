@@ -7,7 +7,17 @@ transit stops within a walk cutoff.
 
 For each MAZ representative point, find the transit stops reachable within a
 cutoff walk distance and compute the average walk distance and walk time to
-those stops, weighted by each stop's ridership. Detailed method TBD.
+those stops, weighted by each stop's ridership.
+
+Decisions so far (2026-12-04):
+
+- MAZs: the `WasatchFrontMAZ` REST service (14,332 MAZs), not the revised
+  `maz-numbering` file.
+- Origins: `representative_point()` of each MAZ polygon.
+- Distance: straight-line, computed in EPSG:26912 metres and converted to
+  miles (1 mi = 1,609.344 m); no reprojection.
+- Cutoff: 2 miles. Reported distances in miles.
+- Stops and ridership: TDM files, to be provided.
 
 ## Data sources
 
