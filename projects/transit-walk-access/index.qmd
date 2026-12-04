@@ -107,21 +107,9 @@ print(f"Rows: {len(boardings):,} | nodes: {boardings['N'].nunique():,}")
 boardings.groupby(["Period", "AccessMode"])["Board"].sum().round(0).unstack()
 ```
 
-### 1.3 Stop locations
+## 2. Stops and their boardings
 
-The boarding file has no coordinates. Stop locations come from the master
-network node shapefile, joined on `N`.
-
-```{python}
-nodes = gpd.read_file(PATHS["nodes"]).to_crs(CRS)  # no-op: already 26912
-nodes["N"] = nodes["N"].astype(int)
-assert nodes["N"].is_unique
-
-missing = set(boardings["N"].astype(int)) - set(nodes["N"])
-print(f"Nodes: {len(nodes):,} | boarding nodes not in the network: {len(missing):,}")
-```
-
-## 2. Total boardings per stop
+### 2.1 Total walk-access boardings per stop
 
 Keep only **walk-access** boardings (`AccessMode == "walk"`): this measures
 walking to transit, so riders who drive to a park-and-ride are left out of the
@@ -129,9 +117,9 @@ weights. Then sum every remaining row for a node, both periods and all routes.
 The result is daily walk-access boardings per node.
 
 A route passes through many nodes where it does not stop; those carry zero
-boardings. A **stop** here is a node with daily walk-access boardings > 0. Stops with zero
-modeled walk boardings would get zero weight anyway, so dropping them changes only
-the stop counts, not the weighted distances.
+boardings. A **stop** here is a node with daily walk-access boardings > 0.
+Stops with zero modeled walk boardings would get zero weight anyway, so
+dropping them changes only the stop counts, not the weighted distances.
 
 ```{python}
 stop_board = (
@@ -143,12 +131,34 @@ stop_board = (
 )
 stop_board = stop_board[stop_board["boardings"] > 0]
 
-stops_b = nodes[["N", "geometry"]].rename(columns={"N": "stop_id"}).merge(
+print(f"Stops (daily walk boardings > 0): {len(stop_board):,}")
+print(f"Total daily walk-access boardings: {stop_board['boardings'].sum():,.0f}")
+```
+
+### 2.2 Stop locations
+
+The boarding file has no coordinates. Stop locations come from the master
+network node shapefile, joined on `N`. GDAL filters the shapefile on read
+(`where`), so only the stop nodes and the `N` column are loaded, not all
+network nodes.
+
+```{python}
+stop_ids = stop_board["stop_id"].tolist()
+nodes = gpd.read_file(
+    PATHS["nodes"],
+    columns=["N"],
+    where=f"N IN ({', '.join(map(str, stop_ids))})",
+).to_crs(CRS)  # no-op: already 26912
+nodes["N"] = nodes["N"].astype(int)
+assert nodes["N"].is_unique
+
+missing = set(stop_ids) - set(nodes["N"])
+assert not missing, f"{len(missing):,} stop nodes not in the network: {sorted(missing)[:10]}"
+
+stops_b = nodes.rename(columns={"N": "stop_id"}).merge(
     stop_board, on="stop_id", how="inner", validate="1:1"
 )
-
-print(f"Stops (daily walk boardings > 0): {len(stops_b):,}")
-print(f"Total daily walk-access boardings: {stops_b['boardings'].sum():,.0f}")
+print(f"Stop nodes read from the network: {len(nodes):,}")
 ```
 
 ## 3. MAZ-to-stop distances within the cutoff
