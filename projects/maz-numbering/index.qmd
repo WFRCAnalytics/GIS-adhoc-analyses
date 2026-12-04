@@ -33,6 +33,7 @@ import geopandas as gpd
 import matplotlib.patheffects as pe
 import matplotlib.pyplot as plt
 import pandas as pd
+import shapely
 from pathlib import Path
 
 PATHS = {
@@ -107,9 +108,10 @@ print("Null:", old.isna().sum(), "| zero:", (old == 0).sum(), "| duplicated:", o
 print("Range:", old.min(), "to", old.max())
 ```
 
-A quick Leaflet look at both layers. The MAZ are simplified here only to keep the page light. Use the layer control to toggle them.
+A quick Leaflet look at both layers, for local exploration only (`eval: false`, not rendered on the site, to keep the page light). Run the cell in an interactive session to open it; the layer control toggles the layers.
 
 ```{python}
+#| eval: false
 taz_ll = taz[["TAZID", "geometry"]].to_crs(4326)
 maz_ll = maz[["MAZID", "geometry"]].copy()
 maz_ll["geometry"] = maz_ll.simplify(3)          # 3 m, display only
@@ -414,13 +416,19 @@ plt.show()
 
 ### Map
 
-MAZ colored by new `MAZID`. A smooth ramp across each TAZ and a stepwise change between TAZs means the order worked. The map is reprojected to EPSG:4326 for display only.
+MAZ colored by new `MAZID`. A smooth ramp across each TAZ and a stepwise change between TAZs means the order worked. The map is reprojected to EPSG:4326 for display only. To keep the page light, the displayed MAZ and TAZ shapes are simplified (2 m and 3 m) and their coordinates rounded to 6 decimals (about 0.1 m); the saved shapefile is untouched.
 
 ```{python}
+# Display only; the saved shapefile is untouched. Simplify in metres, then round
+# lon/lat to 6 decimals (~0.1 m) so the embedded GeoJSON stays small.
 view = df[["MAZID", "MAZID_OLD", "TAZID", "geometry"]].copy()
-view["geometry"] = view.simplify(2)          # 2 m, display only; saved shapefile is untouched
+view["geometry"] = view.simplify(2)          # 2 m
 view = view.to_crs(4326)
-taz_view = taz[["TAZID", "geometry"]].to_crs(4326)
+view["geometry"] = shapely.set_precision(view.geometry.values, 1e-6, mode="pointwise")
+taz_view = taz[["TAZID", "geometry"]].copy()
+taz_view["geometry"] = taz_view.simplify(3)  # 3 m
+taz_view = taz_view.to_crs(4326)
+taz_view["geometry"] = shapely.set_precision(taz_view.geometry.values, 1e-6, mode="pointwise")
 
 ramp = cm.linear.viridis.scale(1, n)
 ramp.caption = "New MAZID (1 to N)"
