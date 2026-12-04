@@ -3,6 +3,9 @@ title: "Transit Walk Access"
 subtitle: "Ridership-weighted walk distance and time from MAZs to nearby transit stops"
 author: "Pukar Bhandari"
 date: 2026-12-04
+image: output/maz_walk_time_map_salt_lake.png
+fig-format: png  # plain PNG: Quarto's default retina format pins each image's display size, which breaks multi-column layouts
+fig-dpi: 200
 ---
 
 ## Goal
@@ -57,6 +60,8 @@ import numpy as np
 import pandas as pd
 from pathlib import Path
 from scipy.spatial import cKDTree
+import shapely
+from shapely.geometry import box
 
 from gis_adhoc_analyses.layer_cache import ensure_layers
 
@@ -85,8 +90,9 @@ MAZ polygons come from the `WasatchFrontMAZ` REST service, requested
 directly in EPSG:26912.
 
 ```{python}
-L = ensure_layers(["maz"])
+L = ensure_layers(["maz", "taz"])
 maz = gpd.read_file(L["maz"]).to_crs(CRS)  # no-op: already 26912
+taz = gpd.read_file(L["taz"], columns=["TAZID", "CO_NAME"]).to_crs(CRS)  # county lookup / outline only
 
 maz_pts = maz[["MAZID", "TAZID", "geometry"]].copy()
 maz_pts["geometry"] = maz.representative_point()
@@ -258,33 +264,87 @@ measures = {
 )
 ```
 
-### 5.2 Map
+### 5.2 Maps by county
+
+One map per county, north to south, all on the same color scale. Each map
+shows the county's boundary within the model area (its TAZs merged), which is
+the full county everywhere except Box Elder. MAZs outside the county are
+faded, and grey MAZs have no stop within the cutoff. The legend reads in both
+units: walk time is distance / `{python} f"{WALK_SPEED_MPH:g}"` mph, so each
+tick is both a distance (left) and a time (right).
+
+Click any map to enlarge it, then use the arrows to step through the counties.
 
 ```{python}
-#| fig-cap: "Boarding-weighted walk time to transit stops within the cutoff, by MAZ. Grey MAZs have no stop within the cutoff."
+#| label: fig-county-maps
+#| fig-cap: "Boarding-weighted walk distance and time by MAZ, by county (north to south)."
+#| fig-subcap:
+#|   - "Box Elder"
+#|   - "Weber"
+#|   - "Davis"
+#|   - "Salt Lake"
+#|   - "Utah"
+#| layout-ncol: 3
 TEXT_PRIMARY, TEXT_MUTED, NO_DATA = "#151515", "#7f7a76", "#e3e1df"
+CMAP = "Blues"
+MIN_PER_MI = 60 / WALK_SPEED_MPH
+norm = plt.Normalize(0, CUTOFF_MI * MIN_PER_MI)  # 0 to the cutoff's walk time
+mi_ticks = np.arange(0, CUTOFF_MI + 1e-9, 0.5)
+# Every county map has the same size: a fixed map box plus a legend column.
+# Each county's view is widened or heightened to fill the box.
+MAP_W, MAP_H, LEG_W = 7.5, 6.0, 1.5  # in
+PAD = 1000  # m around the county
 
-norm = plt.Normalize(0, CUTOFF_MI / WALK_SPEED_MPH * 60)  # 0 to the cutoff's walk time
+COUNTY_ORDER = ["BOX ELDER", "WEBER", "DAVIS", "SALT LAKE", "UTAH"]  # north to south
+PREVIEW_COUNTY = "SALT LAKE"  # saved to output/ as the site preview image
 
-fig, ax = plt.subplots(figsize=(7, 10))
-result[result["n_stops"] == 0].plot(ax=ax, color=NO_DATA, linewidth=0)
-has.plot(ax=ax, column="wtd_time_min", cmap="Blues", norm=norm, linewidth=0)
+result["county"] = result["TAZID"].map(taz.set_index("TAZID")["CO_NAME"])
+has = result[result["n_stops"] > 0]
+no_stop = result[result["n_stops"] == 0]
+counties = taz.dissolve("CO_NAME")
+# Fill the small slivers between TAZs so only each county's outer line is drawn
+counties["geometry"] = counties.geometry.apply(
+    lambda g: shapely.MultiPolygon([shapely.Polygon(p.exterior) for p in getattr(g, "geoms", [g])])
+)
 
-# Zoom to the MAZs that have a result; the grey MAZs beyond are context only.
-x0, y0, x1, y1 = has.total_bounds
-pad = 3000  # m
-ax.set_xlim(x0 - pad, x1 + pad)
-ax.set_ylim(y0 - pad, y1 + pad)
-ax.set_axis_off()
+for co_name in COUNTY_ORDER:
+    county = counties.loc[[co_name]]
+    x0, y0, x1, y1 = county.total_bounds + np.array([-PAD, -PAD, PAD, PAD])
+    # Grow the shorter side so the view has the map box's shape
+    cx, cy, dx, dy = (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0
+    dx, dy = max(dx, dy * MAP_W / MAP_H), max(dy, dx * MAP_H / MAP_W)
+    x0, x1, y0, y1 = cx - dx / 2, cx + dx / 2, cy - dy / 2, cy + dy / 2
+    outside = gpd.GeoDataFrame(geometry=[box(x0, y0, x1, y1)], crs=CRS).overlay(county, how="difference")
 
-cax = ax.inset_axes([0.58, 0.93, 0.38, 0.015])  # empty top-right corner
-cb = fig.colorbar(plt.cm.ScalarMappable(norm=norm, cmap="Blues"), cax=cax, orientation="horizontal")
-cb.outline.set_visible(False)
-cb.set_ticks(np.arange(0, norm.vmax, 10))
-cax.set_title("Weighted walk time (min)", color=TEXT_PRIMARY, fontsize=9, loc="left")
-cb.ax.tick_params(colors=TEXT_MUTED, labelsize=9)
-fig.tight_layout()
-plt.show()
+    fig_w = MAP_W + LEG_W
+    fig = plt.figure(figsize=(fig_w, MAP_H))
+    ax = fig.add_axes([0, 0, MAP_W / fig_w, 1])
+    no_stop.plot(ax=ax, color=NO_DATA, linewidth=0)
+    has.plot(ax=ax, column="wtd_time_min", cmap=CMAP, norm=norm, linewidth=0)
+    outside.plot(ax=ax, color="white", alpha=0.65, linewidth=0)
+    county.boundary.plot(ax=ax, color=TEXT_PRIMARY, linewidth=0.8)
+    ax.set_xlim(x0, x1)
+    ax.set_ylim(y0, y1)
+    ax.set_axis_off()
+
+    # Legend: walk time (min) on the right, the same ticks as distance (mi) on the left
+    cax = fig.add_axes([(MAP_W + 0.6) / fig_w, 0.25, 0.16 / fig_w, 0.45])
+    cb = fig.colorbar(plt.cm.ScalarMappable(norm=norm, cmap=CMAP), cax=cax)
+    cb.outline.set_visible(False)
+    cb.set_ticks(mi_ticks * MIN_PER_MI)
+    cb.ax.yaxis.set_major_formatter(lambda v, _: f"{v:g} min")
+    cb.ax.tick_params(colors=TEXT_MUTED, labelsize=9)
+    left = cax.secondary_yaxis("left", functions=(lambda m: m / MIN_PER_MI, lambda d: d * MIN_PER_MI))
+    left.set_yticks(mi_ticks)
+    left.yaxis.set_major_formatter(lambda v, _: f"{v:g} mi")
+    left.tick_params(colors=TEXT_MUTED, labelsize=9)
+    left.spines["left"].set_visible(False)
+    cax.set_title("Weighted walk\ndistance / time", color=TEXT_PRIMARY, fontsize=9, pad=8)
+
+    if co_name == PREVIEW_COUNTY:
+        PATHS["out"].mkdir(parents=True, exist_ok=True)
+        fig.savefig(PATHS["out"] / "maz_walk_time_map_salt_lake.png", dpi=200)
+    plt.show()
 ```
 
 Interactive map for local exploration only (`eval: false`, not rendered on the
@@ -448,11 +508,27 @@ For information (not pass/fail):
 
 ## 7. Export
 
+One row per MAZ, all `{python} f"{len(result):,}"` MAZs. Distances are in miles and time in minutes,
+rounded to 4 decimals. MAZs with no stop within the cutoff have `n_stops = 0`
+and empty distance, boarding and time fields.
+
+| Column | Meaning |
+|---|---|
+| `MAZID`, `TAZID` | MAZ and its TAZ |
+| `n_stops` | Stops (daily walk boardings > 0) within the cutoff |
+| `sum_boardings` | Daily walk-access boardings at those stops |
+| `nearest_stop_mi` | Distance to the nearest stop |
+| `mean_dist_mi` | Unweighted mean distance to stops within the cutoff |
+| `wtd_dist_mi` | Boarding-weighted mean distance to stops within the cutoff |
+| `wtd_time_min` | `wtd_dist_mi` as walk time at the TDM walk speed |
+
 ```{python}
-#| eval: false
 out_cols = ["MAZID", "TAZID", "n_stops", "sum_boardings", "nearest_stop_mi",
             "mean_dist_mi", "wtd_dist_mi", "wtd_time_min"]
-result[out_cols].to_csv(PATHS["out"] / "maz_transit_walk_access.csv", index=False)
+out_csv = PATHS["out"] / "maz_transit_walk_access.csv"
+out_csv.parent.mkdir(parents=True, exist_ok=True)
+result[out_cols].sort_values("MAZID").round(4).to_csv(out_csv, index=False)
+print(f"Saved {len(result):,} rows -> {out_csv}")
 ```
 
 ## Data sources
