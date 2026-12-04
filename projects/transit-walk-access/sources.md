@@ -19,5 +19,5 @@ status, and who to contact when a source goes stale.
 |---|---|---|---|---|---|
 | Wasatch Front MAZs | `_data/remote/maz.gpkg` | WFRC `WasatchFrontMAZ` REST service (layer 0) | Live REST (14,332 features as of 2026-12-04) | ✅ | Representative points derived from polygons |
 | Wasatch Front TAZs | `_data/remote/taz.gpkg` | WFRC `WasatchFrontTAZ` REST service (layer 0) | Live REST (3,562 features as of 2026-12-04) | ✅ | Used only for county (`CO_NAME`) and the Salt Lake County outline |
-| TDM stop boardings | `_data/raw/v1000-C33_transit_brding_summary_node.csv` | `WF-TDM-Documentation/_large_files/v1000/v1000-C33/3-modechoice/_transit_brding_summary_node.csv` | v1000 calibration run C33 (file dated 2026-03-31) | ⚠️ | Temporary working copy -- replace with the final TDM file |
-| TDM node locations (stops) | `_data/raw/WFv1000_MasterNet_20260430_Node.*` | `WF-TDM-Development/1_Inputs/3_Highway/GIS/` | v1000 master network 2026-04-30 | ⚠️ | Temporary working copy -- matches all 3,694 boarding nodes |
+| TDM stop boardings | `_data/raw/___v10.0-beta.2__Base Year__2023___transit_brding_summary_node.csv` | TDM v10.0-beta.2 model run, base year 2023 | 2023 base year (file dated 2026-12-03) | ✅ | Node-level boardings by route, period and access mode |
+| TDM node locations (stops) | `_data/raw/WFv1000_MasterNet_20261125_Node.*` | TDM v1000 master network | 2026-11-25 | ✅ | Matches every node with walk boardings |

@@ -16,23 +16,17 @@ transit, giving busier stops more weight than quiet ones.
 - Locate each MAZ by its **representative point** (always inside the polygon).
 - Measure the **straight-line distance** from each MAZ point to every transit
   stop, and keep only stops within the **2-mile cutoff**.
-- Average those distances, **weighted by each stop's daily walk-access boardings** from the
-  travel demand model (TDM).
+- Average those distances, **weighted by each stop's daily walk-access
+  boardings** from the Wasatch Front travel demand model (TDM), v10.0-beta.2,
+  base year 2023.
 - Convert the weighted distance to **walk time** at the TDM walk speed
   (2.5 mph).
-
-::: {.callout-note}
-## Status: working draft
-Stops and boardings are **temporary working copies** from the v1000 calibration
-run `C33` and the v1000 master network (see [Data sources](#data-sources)).
-Replace them with the final TDM files when they are provided.
-:::
 
 ## Method
 
 For MAZ $m$, let $S_m$ be the set of stops within the cutoff, $d_{mi}$ the
 straight-line distance in miles from the MAZ point to stop $i$, and $b_i$ the
-total boardings at stop $i$:
+daily walk-access boardings at stop $i$:
 
 $$
 \bar d_m = \frac{\sum_{i \in S_m} d_{mi}\, b_i}{\sum_{i \in S_m} b_i}
@@ -72,9 +66,9 @@ WALK_SPEED_MPH = 2.5  # TDM default: GeneralParameters.block `walkspeed`
 
 PATHS = {
     # TDM node-level boardings, one row per route x node x period x access mode
-    "boardings": "_data/raw/v1000-C33_transit_brding_summary_node.csv",
+    "boardings": "_data/raw/___v10.0-beta.2__Base Year__2023___transit_brding_summary_node.csv",
     # TDM master network nodes (node N -> location), EPSG:26912
-    "nodes": "_data/raw/WFv1000_MasterNet_20260430_Node.shp",
+    "nodes": "_data/raw/WFv1000_MasterNet_20261125_Node.shp",
     "out": Path("output"),
 }
 
@@ -102,9 +96,10 @@ print(f"MAZ: {len(maz):,} rows | CRS: {maz.crs.to_string()}")
 
 ### 1.2 Boardings
 
-The TDM writes boardings per **route x node x period x access mode**: peak
-(`pk`) and off-peak (`ok`), walk and drive access. `Purpose` is always `All`.
-Nodes are identified by the master network node number `N`.
+Modeled boardings from the TDM v10.0-beta.2 base year 2023 run. The model
+writes boardings per **route x node x period x access mode**: peak (`pk`) and
+off-peak (`ok`), walk and drive access. `Purpose` is always `All`. Nodes are
+identified by the master network node number `N`.
 
 ```{python}
 boardings = pd.read_csv(PATHS["boardings"], skipinitialspace=True)
@@ -143,8 +138,8 @@ print(f"Total daily walk-access boardings: {stop_board['boardings'].sum():,.0f}"
 
 ### 2.2 Stop locations
 
-The boarding file has no coordinates. Stop locations come from the master
-network node shapefile, joined on `N`. GDAL filters the shapefile on read
+The boarding file has no coordinates. Stop locations come from the TDM v1000
+master network node shapefile (2026-11-25), joined on `N`. GDAL filters the shapefile on read
 (`where`), so only the stop nodes and the `N` column are loaded, not all
 network nodes.
 
@@ -535,7 +530,8 @@ print(f"Saved {len(result):,} rows -> {out_csv}")
 
 | Dataset | Source | Notes |
 |---|---|---|
-| MAZs | WFRC `WasatchFrontMAZ` REST service | 14,332 MAZs, EPSG:26912 |
-| Stop boardings | TDM v1000 calibration run `C33`, `3-modechoice/_transit_brding_summary_node.csv` (from `WF-TDM-Documentation/_large_files`) | Temporary working copy |
-| Stop locations | `WFv1000_MasterNet_20260430_Node.shp` (from `WF-TDM-Development/1_Inputs/3_Highway/GIS`) | Temporary working copy; matches all boarding nodes |
-| Walk speed | `WF-TDM-Development` `GeneralParameters.block` | 2.5 mph |
+| MAZs | WFRC `WasatchFrontMAZ` REST service | `{python} f"{len(maz):,}"` MAZs, EPSG:26912 |
+| TAZs | WFRC `WasatchFrontTAZ` REST service | County (`CO_NAME`) for the county maps |
+| Stop boardings | TDM v10.0-beta.2, base year 2023: `transit_brding_summary_node.csv` | Daily walk-access boardings per node |
+| Stop locations | TDM v1000 master network nodes, `WFv1000_MasterNet_20261125_Node.shp` | Joined to boardings on `N` |
+| Walk speed | TDM `GeneralParameters.block` (`walkspeed`) | 2.5 mph |
