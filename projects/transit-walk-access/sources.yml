@@ -12,3 +12,9 @@ layers:
     cache: _data/remote/maz.gpkg
     description: Wasatch Front MAZ polygons (MAZID, TAZID)
     out_sr: 26912
+
+  taz:
+    url: https://services1.arcgis.com/taguadKoI1XFwivx/ArcGIS/rest/services/WasatchFrontTAZ/FeatureServer/0
+    cache: _data/remote/taz.gpkg
+    description: Wasatch Front TAZ polygons (TAZID -> county, for the Salt Lake County map)
+    out_sr: 26912
