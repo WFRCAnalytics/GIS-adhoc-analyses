@@ -239,6 +239,7 @@ txt = {
   The weighted average counts every stop within the cutoff, and a typical MAZ
   has `{python} txt["med_n_stops"]` of them, most of them well beyond the
   nearest. The cutoff therefore has a large effect on the weighted result.
+- Per-MAZ results are available as a CSV in [Downloads](#downloads).
 
 ```{python}
 #| tbl-cap: "Walk access for MAZs with at least one stop within the cutoff"
@@ -501,7 +502,10 @@ For information (not pass/fail):
   `{python} f"{len(stops_b):,}"`.** A stop counted here lies outside the
   MAZ area and does not affect any result.
 
-## 7. Export
+## 7. Downloads {#downloads}
+
+- [`maz_transit_walk_access.csv`](output/maz_transit_walk_access.csv) -- the
+  per-MAZ results described below.
 
 One row per MAZ, all `{python} f"{len(result):,}"` MAZs. Distances are in miles and time in minutes,
 rounded to 4 decimals. MAZs with no stop within the cutoff have `n_stops = 0`
@@ -518,6 +522,7 @@ and empty distance, boarding and time fields.
 | `wtd_time_min` | `wtd_dist_mi` as walk time at the TDM walk speed |
 
 ```{python}
+#| code-summary: "Export CSV data"
 out_cols = ["MAZID", "TAZID", "n_stops", "sum_boardings", "nearest_stop_mi",
             "mean_dist_mi", "wtd_dist_mi", "wtd_time_min"]
 out_csv = PATHS["out"] / "maz_transit_walk_access.csv"
