@@ -504,9 +504,6 @@ For information (not pass/fail):
 
 ## 7. Downloads {#downloads}
 
-- [`maz_transit_walk_access.csv`](output/maz_transit_walk_access.csv) -- the
-  per-MAZ results described below.
-
 One row per MAZ, all `{python} f"{len(result):,}"` MAZs. Distances are in miles and time in minutes,
 rounded to 4 decimals. MAZs with no stop within the cutoff have `n_stops = 0`
 and empty distance, boarding and time fields.
@@ -530,6 +527,9 @@ out_csv.parent.mkdir(parents=True, exist_ok=True)
 result[out_cols].sort_values("MAZID").round(4).to_csv(out_csv, index=False)
 print(f"Saved {len(result):,} rows -> {out_csv}")
 ```
+
+- [`maz_transit_walk_access.csv`](output/maz_transit_walk_access.csv) -- the
+  per-MAZ results described above.
 
 ## Data sources
 
