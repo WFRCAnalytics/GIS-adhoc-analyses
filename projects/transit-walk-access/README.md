@@ -17,6 +17,10 @@ Decisions so far (2026-12-04):
 - Distance: straight-line, computed in EPSG:26912 metres and converted to
   miles (1 mi = 1,609.344 m); no reprojection.
 - Cutoff: 2 miles. Reported distances in miles.
+- Weighting: boarding-weighted mean, sum(d_i * b_i) / sum(b_i), over stops
+  within the cutoff; b_i = total boardings per stop.
+- Walk time: weighted distance / 2.5 mph * 60 (TDM `walkspeed`,
+  `WF-TDM-Development/1_Inputs/0_GlobalData/GeneralParameters.block`).
 - Stops and ridership: TDM files, to be provided.
 
 ## Data sources

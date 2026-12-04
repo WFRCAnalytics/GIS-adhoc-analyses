@@ -1,39 +1,226 @@
 ---
 title: "Transit Walk Access"
-subtitle: "Ridership-weighted walk distance and time from MAZs to transit stops"
+subtitle: "Ridership-weighted walk distance and time from MAZs to nearby transit stops"
+author: "Pukar Bhandari"
+date: 2026-12-04
 ---
 
-## Purpose
+## Goal
 
-For each MAZ representative point, find the transit stops within a cutoff
-walk distance and compute the average walk distance and walk time to those
-stops, weighted by each stop's ridership.
+For every microzone (MAZ), measure how far its residents walk to reach
+transit, giving busier stops more weight than quiet ones.
+
+- Locate each MAZ by its **representative point** (always inside the polygon).
+- Measure the **straight-line distance** from each MAZ point to every transit
+  stop, and keep only stops within the **2-mile cutoff**.
+- Average those distances, **weighted by each stop's total boardings** from the
+  travel demand model (TDM).
+- Convert the weighted distance to **walk time** at the TDM walk speed
+  (2.5 mph).
+
+::: {.callout-note}
+## Status: draft outline
+The TDM transit stop and boarding files have not been received yet. Cells
+that need them are marked `eval: false` and the page renders without them.
+Column names are placeholders in the `STOP_COLS` setting below.
+:::
 
 ## Method
 
-- **Origins**: one representative point per MAZ (`representative_point()`,
-  guaranteed to fall inside the polygon), from the `WasatchFrontMAZ` service.
-- **Distance**: straight-line (Euclidean) in EPSG:26912 metres, converted to
-  miles internally -- no reprojection.
-- **Cutoff**: stops within 2 miles of the MAZ point.
-- **Weighting**: each stop's TDM ridership (stop and ridership files TBD).
+For MAZ $m$, let $S_m$ be the set of stops within the cutoff, $d_{mi}$ the
+straight-line distance in miles from the MAZ point to stop $i$, and $b_i$ the
+total boardings at stop $i$:
 
-## Load data
+$$
+\bar d_m = \frac{\sum_{i \in S_m} d_{mi}\, b_i}{\sum_{i \in S_m} b_i}
+\qquad
+\bar t_m = \frac{\bar d_m}{v_{walk}} \times 60 \;\text{minutes}
+$$
+
+where $v_{walk}$ = 2.5 mph, the TDM default (`walkspeed` in
+`WF-TDM-Development/1_Inputs/0_GlobalData/GeneralParameters.block`). The TDM
+uses the same distance-to-time conversion, `distance / walkspeed * 60`.
+
+- **Distance**: computed in EPSG:26912 (UTM 12N, metres), the CRS the data
+  already arrives in, and converted to miles (1 mi = 1,609.344 m). Nothing
+  is reprojected.
+- **Pairs**: conceptually a full MAZ x stop distance matrix filtered to
+  $d \le$ cutoff. In practice a KD-tree returns only the pairs within the
+  cutoff, which gives the same long table without building every pair.
+- **MAZs with no stop within the cutoff** keep a row with empty (`NaN`)
+  distance and time.
 
 ```{python}
-from gis_adhoc_analyses.layer_cache import ensure_layers
 import geopandas as gpd
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from pathlib import Path
+from scipy.spatial import cKDTree
 
-L = ensure_layers(["maz"])
-maz = gpd.read_file(L["maz"])
-maz.shape
+from gis_adhoc_analyses.layer_cache import ensure_layers
+
+CRS = "EPSG:26912"  # UTM 12N, metres -- all distances measured here
+M_PER_MI = 1609.344
+CUTOFF_MI = 2.0  # stops farther than this from a MAZ point are ignored
+WALK_SPEED_MPH = 2.5  # TDM default: GeneralParameters.block `walkspeed`
+
+PATHS = {
+    "stops": "_data/raw/TODO_stops_file",  # TDM transit stops (TBD)
+    "boardings": "_data/raw/TODO_boardings_file",  # TDM stop boardings (TBD)
+    "out": Path("output"),
+}
+# Placeholder column names in the TDM files -- update once the files arrive.
+STOP_COLS = {"id": "STOP_ID", "boardings": "BOARDINGS"}
+
+pd.set_option("display.max_columns", 30)
+plt.rcParams["font.family"] = "Poppins"  # WFRC brand typeface
 ```
 
+## 1. Load the data
+
+### 1.1 MAZs
+
+MAZ polygons come from the `WasatchFrontMAZ` REST service, requested
+directly in EPSG:26912.
+
 ```{python}
-M_PER_MI = 1609.344
-CUTOFF_MI = 2.0
+L = ensure_layers(["maz"])
+maz = gpd.read_file(L["maz"]).to_crs(CRS)  # no-op: already 26912
 
 maz_pts = maz[["MAZID", "TAZID", "geometry"]].copy()
 maz_pts["geometry"] = maz.representative_point()
-maz_pts.head()
+
+print(f"MAZ: {len(maz):,} rows | CRS: {maz.crs.to_string()}")
 ```
+
+### 1.2 Transit stops
+
+<!-- TODO: describe the TDM stop file (model year, scenario, which modes). -->
+
+```{python}
+#| eval: false
+stops = gpd.read_file(PATHS["stops"]).to_crs(CRS)
+print(f"Stops: {len(stops):,} rows | unique IDs: {stops[STOP_COLS['id']].nunique():,}")
+```
+
+### 1.3 Boardings
+
+<!-- TODO: describe the TDM boarding file (period, daily vs peak, by route?). -->
+
+```{python}
+#| eval: false
+boardings = pd.read_csv(PATHS["boardings"])
+boardings.head()
+```
+
+## 2. Total boardings per stop
+
+The boarding file can have several rows per stop (for example one per route
+or time period). Sum them to one total per stop and attach it to the stop
+points.
+
+```{python}
+#| eval: false
+stop_board = (
+    boardings.groupby(STOP_COLS["id"], as_index=False)[STOP_COLS["boardings"]]
+    .sum()
+    .rename(columns={STOP_COLS["id"]: "stop_id", STOP_COLS["boardings"]: "boardings"})
+)
+stops_b = stops.rename(columns={STOP_COLS["id"]: "stop_id"})[["stop_id", "geometry"]].merge(
+    stop_board, on="stop_id", how="left", validate="1:1"
+)
+stops_b["boardings"] = stops_b["boardings"].fillna(0)
+
+print(f"Stops with boardings > 0: {(stops_b['boardings'] > 0).sum():,} of {len(stops_b):,}")
+print(f"Total boardings: {stops_b['boardings'].sum():,.0f}")
+```
+
+## 3. MAZ-to-stop distances within the cutoff
+
+Long table: one row per MAZ-stop pair within `CUTOFF_MI`, distance in miles.
+
+```{python}
+#| eval: false
+maz_xy = np.column_stack([maz_pts.geometry.x, maz_pts.geometry.y])
+stop_xy = np.column_stack([stops_b.geometry.x, stops_b.geometry.y])
+
+pairs_raw = cKDTree(maz_xy).sparse_distance_matrix(
+    cKDTree(stop_xy), max_distance=CUTOFF_MI * M_PER_MI, output_type="ndarray"
+)
+pairs = pd.DataFrame(
+    {
+        "MAZID": maz_pts["MAZID"].to_numpy()[pairs_raw["i"]],
+        "stop_id": stops_b["stop_id"].to_numpy()[pairs_raw["j"]],
+        "dist_mi": pairs_raw["v"] / M_PER_MI,
+        "boardings": stops_b["boardings"].to_numpy()[pairs_raw["j"]],
+    }
+)
+pairs = pairs[pairs["dist_mi"] <= CUTOFF_MI]  # explicit cutoff filter
+
+print(f"MAZ-stop pairs within {CUTOFF_MI} mi: {len(pairs):,}")
+```
+
+## 4. Ridership-weighted distance and walk time
+
+```{python}
+#| eval: false
+pairs["d_x_b"] = pairs["dist_mi"] * pairs["boardings"]
+
+agg = pairs.groupby("MAZID").agg(
+    n_stops=("stop_id", "size"),
+    sum_boardings=("boardings", "sum"),
+    sum_d_x_b=("d_x_b", "sum"),
+    nearest_stop_mi=("dist_mi", "min"),
+    mean_dist_mi=("dist_mi", "mean"),  # unweighted, for comparison
+)
+agg["wtd_dist_mi"] = agg["sum_d_x_b"] / agg["sum_boardings"].where(agg["sum_boardings"] > 0)
+agg["wtd_time_min"] = agg["wtd_dist_mi"] / WALK_SPEED_MPH * 60
+
+result = maz[["MAZID", "TAZID", "geometry"]].merge(
+    agg.drop(columns="sum_d_x_b").reset_index(), on="MAZID", how="left", validate="1:1"
+)
+result["n_stops"] = result["n_stops"].fillna(0).astype(int)
+result.drop(columns="geometry").describe()
+```
+
+## 5. Results
+
+### 5.1 Summary
+
+<!-- TODO: headline numbers -- share of MAZs with a stop in range, median weighted distance/time. -->
+
+### 5.2 Map
+
+<!-- TODO: choropleth of weighted walk time by MAZ. -->
+
+### 5.3 Distribution
+
+<!-- TODO: histogram of weighted distance; weighted vs unweighted vs nearest stop. -->
+
+## 6. Quality checks
+
+<!-- TODO:
+- MAZs with no stop within the cutoff (count, map).
+- MAZs whose in-range stops all have zero boardings.
+- Every weighted distance lies between 0 and CUTOFF_MI.
+- Stop IDs in the boarding file that are missing from the stop file, and vice versa.
+-->
+
+## 7. Export
+
+```{python}
+#| eval: false
+out_cols = ["MAZID", "TAZID", "n_stops", "sum_boardings", "nearest_stop_mi",
+            "mean_dist_mi", "wtd_dist_mi", "wtd_time_min"]
+result[out_cols].to_csv(PATHS["out"] / "maz_transit_walk_access.csv", index=False)
+```
+
+## Data sources
+
+| Dataset | Source | Notes |
+|---|---|---|
+| MAZs | WFRC `WasatchFrontMAZ` REST service | 14,332 MAZs, EPSG:26912 |
+| Transit stops | TDM | TBD |
+| Stop boardings | TDM | TBD |
+| Walk speed | `WF-TDM-Development` `GeneralParameters.block` | 2.5 mph |
