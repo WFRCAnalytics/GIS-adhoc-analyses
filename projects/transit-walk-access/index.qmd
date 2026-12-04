@@ -1,0 +1,25 @@
+---
+title: "Transit Walk Access"
+subtitle: "Ridership-weighted walk distance and time from MAZs to transit stops"
+---
+
+## Purpose
+
+For each MAZ representative point, find the transit stops within a cutoff
+walk distance and compute the average walk distance and walk time to those
+stops, weighted by each stop's ridership. Method details to follow.
+
+## Load data
+
+```{python}
+from gis_adhoc_analyses.layer_cache import ensure_layers
+import geopandas as gpd
+
+L = ensure_layers(["maz"])
+maz = gpd.read_file(L["maz"])
+maz.shape
+```
+
+```{python}
+maz.head()
+```
