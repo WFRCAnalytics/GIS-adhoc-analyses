@@ -209,13 +209,83 @@ result.drop(columns="geometry").describe()
 
 ## 5. Results
 
+```{python}
+has = result[result["n_stops"] > 0]
+txt = {
+    "n_maz": f"{len(result):,}",
+    "n_has": f"{len(has):,}",
+    "pct_has": f"{len(has) / len(result):.0%}",
+    "n_none": f"{(result['n_stops'] == 0).sum():,}",
+    "med_wtd_mi": f"{has['wtd_dist_mi'].median():.2f}",
+    "med_wtd_min": f"{has['wtd_time_min'].median():.0f}",
+    "med_near_mi": f"{has['nearest_stop_mi'].median():.2f}",
+    "med_near_min": f"{has['nearest_stop_mi'].median() / WALK_SPEED_MPH * 60:.0f}",
+    "med_n_stops": f"{has['n_stops'].median():.0f}",
+}
+```
+
 ### 5.1 Summary
 
-<!-- TODO: headline numbers -- share of MAZs with a stop in range, median weighted distance/time. -->
+- **`{python} txt["n_has"]` of `{python} txt["n_maz"]` MAZs
+  (`{python} txt["pct_has"]`)** have at least one stop within
+  `{python} f"{CUTOFF_MI:g}"` miles; the other `{python} txt["n_none"]` have no
+  result.
+- Among those MAZs, the median **boarding-weighted walk distance is
+  `{python} txt["med_wtd_mi"]` mi**, about **`{python} txt["med_wtd_min"]`
+  minutes** at `{python} f"{WALK_SPEED_MPH:g}"` mph.
+- The median distance to the **nearest** stop is much shorter,
+  `{python} txt["med_near_mi"]` mi (about `{python} txt["med_near_min"]` min).
+  The weighted average counts every stop within the cutoff, and a typical MAZ
+  has `{python} txt["med_n_stops"]` of them, most of them well beyond the
+  nearest. The cutoff therefore has a large effect on the weighted result.
+
+```{python}
+#| tbl-cap: "Walk access for MAZs with at least one stop within the cutoff"
+measures = {
+    "nearest_stop_mi": "Nearest stop (mi)",
+    "mean_dist_mi": "Unweighted mean distance (mi)",
+    "wtd_dist_mi": "Boarding-weighted distance (mi)",
+    "wtd_time_min": "Boarding-weighted walk time (min)",
+    "n_stops": "Stops within cutoff",
+    "sum_boardings": "Walk boardings at those stops",
+}
+(
+    has[list(measures)]
+    .describe(percentiles=[0.1, 0.25, 0.5, 0.75, 0.9])
+    .T.drop(columns="count")
+    .rename(index=measures, columns={"50%": "median"})
+    .style.format("{:,.2f}")
+)
+```
 
 ### 5.2 Map
 
-<!-- TODO: static choropleth of weighted walk time by MAZ for the site. -->
+```{python}
+#| fig-cap: "Boarding-weighted walk time to transit stops within the cutoff, by MAZ. Grey MAZs have no stop within the cutoff."
+TEXT_PRIMARY, TEXT_MUTED, NO_DATA = "#151515", "#7f7a76", "#e3e1df"
+
+norm = plt.Normalize(0, CUTOFF_MI / WALK_SPEED_MPH * 60)  # 0 to the cutoff's walk time
+
+fig, ax = plt.subplots(figsize=(7, 10))
+result[result["n_stops"] == 0].plot(ax=ax, color=NO_DATA, linewidth=0)
+has.plot(ax=ax, column="wtd_time_min", cmap="Blues", norm=norm, linewidth=0)
+
+# Zoom to the MAZs that have a result; the grey MAZs beyond are context only.
+x0, y0, x1, y1 = has.total_bounds
+pad = 3000  # m
+ax.set_xlim(x0 - pad, x1 + pad)
+ax.set_ylim(y0 - pad, y1 + pad)
+ax.set_axis_off()
+
+cax = ax.inset_axes([0.58, 0.93, 0.38, 0.015])  # empty top-right corner
+cb = fig.colorbar(plt.cm.ScalarMappable(norm=norm, cmap="Blues"), cax=cax, orientation="horizontal")
+cb.outline.set_visible(False)
+cb.set_ticks(np.arange(0, norm.vmax, 10))
+cax.set_title("Weighted walk time (min)", color=TEXT_PRIMARY, fontsize=9, loc="left")
+cb.ax.tick_params(colors=TEXT_MUTED, labelsize=9)
+fig.tight_layout()
+plt.show()
+```
 
 Interactive map for local exploration only (`eval: false`, not rendered on the
 site). Run the cell in an interactive session to open it.
@@ -224,7 +294,7 @@ site). Run the cell in an interactive session to open it.
 #| eval: false
 m = result.explore(
     column="wtd_time_min",
-    cmap="viridis_r",
+    cmap="Blues",
     scheme="quantiles",
     k=7,
     tiles="CartoDB positron",
@@ -249,16 +319,110 @@ m
 
 ### 5.3 Distribution
 
-<!-- TODO: histogram of weighted distance; weighted vs unweighted vs nearest stop. -->
+Three distance measures for the same MAZs, on the same scale. Walk time is
+weighted distance x `{python} f"{60 / WALK_SPEED_MPH:g}"` min/mi, so it has the
+same shape as the bottom panel.
+
+```{python}
+#| fig-cap: "Distribution of MAZ distance to transit, three ways. Dashed line = median."
+panels = [
+    ("nearest_stop_mi", "Nearest stop"),
+    ("mean_dist_mi", "Unweighted mean of stops within cutoff"),
+    ("wtd_dist_mi", "Boarding-weighted mean of stops within cutoff"),
+]
+bins = np.arange(0, CUTOFF_MI + 0.05, 0.05)
+
+fig, axes = plt.subplots(len(panels), 1, figsize=(8, 6.5), sharex=True, sharey=True)
+for ax, (col, label) in zip(axes, panels):
+    vals = has[col]
+    ax.hist(vals, bins=bins, color="#4a7fb0", edgecolor="white", linewidth=0.5)
+    med = vals.median()
+    ax.axvline(med, color=TEXT_PRIMARY, linestyle="--", linewidth=1)
+    ax.annotate(f"median {med:.2f} mi", (med, 1), xycoords=("data", "axes fraction"),
+                xytext=(4, -4), textcoords="offset points", va="top",
+                fontsize=9, color=TEXT_PRIMARY,
+                bbox={"boxstyle": "square,pad=0.15", "facecolor": "white", "edgecolor": "none"})
+    ax.set_title(label, loc="left", fontsize=10, color=TEXT_PRIMARY)
+    ax.set_ylabel("MAZs", color=TEXT_MUTED, fontsize=9)
+    ax.tick_params(colors=TEXT_MUTED, labelsize=9)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.spines[["left", "bottom"]].set_color("#c9c5c1")
+    ax.grid(axis="y", color="#ecebea", linewidth=0.6)
+    ax.set_axisbelow(True)
+axes[-1].set_xlabel("Distance (mi)", color=TEXT_MUTED, fontsize=9)
+axes[-1].set_xlim(0, CUTOFF_MI)
+fig.tight_layout()
+plt.show()
+```
 
 ## 6. Quality checks
 
-<!-- TODO:
-- MAZs with no stop within the cutoff (count, map).
-- MAZs whose in-range stops all have zero boardings.
-- Every weighted distance lies between 0 and CUTOFF_MI.
-- Stop IDs in the boarding file that are missing from the stop file, and vice versa.
--->
+The main check recomputes every MAZ's result **by brute force**: the full
+MAZ x stop distance matrix (in chunks, to limit memory), filtered to the
+cutoff, then weighted. It must match the KD-tree result exactly, both the stop
+count and the weighted distance, for every MAZ.
+
+```{python}
+CHUNK = 1000
+b = stops_b["boardings"].to_numpy()
+bf_n = np.empty(len(maz_xy), dtype=int)
+bf_wtd = np.empty(len(maz_xy))
+for start in range(0, len(maz_xy), CHUNK):
+    chunk = maz_xy[start : start + CHUNK]
+    d = np.sqrt(((chunk[:, None, :] - stop_xy[None, :, :]) ** 2).sum(axis=2)) / M_PER_MI
+    within = d <= CUTOFF_MI
+    den = within @ b
+    bf_n[start : start + CHUNK] = within.sum(axis=1)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        bf_wtd[start : start + CHUNK] = np.where(den > 0, (d * within) @ b / den, np.nan)
+
+bf = pd.DataFrame({"MAZID": maz_pts["MAZID"].to_numpy(), "bf_n": bf_n, "bf_wtd": bf_wtd})
+chk = result[["MAZID", "n_stops", "wtd_dist_mi", "nearest_stop_mi"]].merge(bf, on="MAZID", validate="1:1")
+```
+
+```{python}
+#| tbl-cap: "Quality checks"
+board_walk_file = boardings.loc[boardings["AccessMode"] == "walk", "Board"].sum()
+lo_ok = (has["wtd_dist_mi"] >= has["nearest_stop_mi"] - 1e-9).all()
+hi_ok = (has["wtd_dist_mi"] <= CUTOFF_MI + 1e-9).all()
+stops_used = pairs["stop_id"].nunique()
+
+checks = pd.DataFrame(
+    [
+        ("MAZID is unique", result["MAZID"].is_unique, f"{len(result):,} MAZs"),
+        ("Every representative point lies inside its MAZ",
+         maz_pts.geometry.within(maz.geometry).all(), ""),
+        ("Every stop node found in the network", not missing,
+         f"{len(stop_ids):,} stops requested, {len(nodes):,} read"),
+        ("Walk boardings conserved (file = stops)",
+         np.isclose(board_walk_file, stops_b["boardings"].sum()),
+         f"{board_walk_file:,.1f} vs {stops_b['boardings'].sum():,.1f}"),
+        ("Brute force: same stop count for every MAZ",
+         (chk["n_stops"] == chk["bf_n"]).all(),
+         f"{(chk['n_stops'] != chk['bf_n']).sum():,} mismatches"),
+        ("Brute force: same weighted distance for every MAZ",
+         np.allclose(chk["wtd_dist_mi"], chk["bf_wtd"], rtol=0, atol=1e-9, equal_nan=True),
+         f"max abs diff {np.nanmax(np.abs(chk['wtd_dist_mi'] - chk['bf_wtd'])):.1e} mi"),
+        ("Nearest stop <= weighted distance <= cutoff", lo_ok and hi_ok,
+         f"{len(has):,} MAZs with stops"),
+        ("MAZs with stops all have walk boardings > 0",
+         (has["sum_boardings"] > 0).all(), ""),
+    ],
+    columns=["Check", "Pass", "Detail"],
+)
+assert checks["Pass"].all(), checks[~checks["Pass"]]
+checks.style.hide(axis="index")
+```
+
+For information (not pass/fail):
+
+- **MAZs with no stop within the cutoff: `{python} txt["n_none"]`.** They are
+  the grey MAZs on the map, mostly rural and outlying areas. Their distance
+  and time are empty (`NaN`) in the output.
+- **Stops with no MAZ within the cutoff:
+  `{python} f"{len(stops_b) - stops_used:,}"` of
+  `{python} f"{len(stops_b):,}"`.** A stop counted here lies outside the
+  MAZ area and does not affect any result.
 
 ## 7. Export
 
