@@ -18,5 +18,5 @@ status, and who to contact when a source goes stale.
 | Dataset | Cache path | Source | Vintage | Status | Contact / Action |
 |---|---|---|---|---|---|
 | Wasatch Front MAZs | `_data/remote/maz.gpkg` | WFRC `WasatchFrontMAZ` REST service (layer 0) | Live REST (14,332 features as of 2026-12-04) | ✅ | Representative points derived from polygons |
-| Transit stops | `_data/raw/` (TBD) | TDM | TBD | 🔴 | Awaiting TDM export |
-| Stop-level ridership | `_data/raw/` (TBD) | TDM | TBD | 🔴 | Awaiting TDM export |
+| TDM stop boardings | `_data/raw/v1000-C33_transit_brding_summary_node.csv` | `WF-TDM-Documentation/_large_files/v1000/v1000-C33/3-modechoice/_transit_brding_summary_node.csv` | v1000 calibration run C33 (file dated 2026-03-31) | ⚠️ | Temporary working copy -- replace with the final TDM file |
+| TDM node locations (stops) | `_data/raw/WFv1000_MasterNet_20260430_Node.*` | `WF-TDM-Development/1_Inputs/3_Highway/GIS/` | v1000 master network 2026-04-30 | ⚠️ | Temporary working copy -- matches all 3,694 boarding nodes |

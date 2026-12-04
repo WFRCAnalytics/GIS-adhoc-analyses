@@ -19,10 +19,10 @@ transit, giving busier stops more weight than quiet ones.
   (2.5 mph).
 
 ::: {.callout-note}
-## Status: draft outline
-The TDM transit stop and boarding files have not been received yet. Cells
-that need them are marked `eval: false` and the page renders without them.
-Column names are placeholders in the `STOP_COLS` setting below.
+## Status: working draft
+Stops and boardings are **temporary working copies** from the v1000 calibration
+run `C33` and the v1000 master network (see [Data sources](#data-sources)).
+Replace them with the final TDM files when they are provided.
 :::
 
 ## Method
@@ -66,12 +66,12 @@ CUTOFF_MI = 2.0  # stops farther than this from a MAZ point are ignored
 WALK_SPEED_MPH = 2.5  # TDM default: GeneralParameters.block `walkspeed`
 
 PATHS = {
-    "stops": "_data/raw/TODO_stops_file",  # TDM transit stops (TBD)
-    "boardings": "_data/raw/TODO_boardings_file",  # TDM stop boardings (TBD)
+    # TDM node-level boardings, one row per route x node x period x access mode
+    "boardings": "_data/raw/v1000-C33_transit_brding_summary_node.csv",
+    # TDM master network nodes (node N -> location), EPSG:26912
+    "nodes": "_data/raw/WFv1000_MasterNet_20260430_Node.shp",
     "out": Path("output"),
 }
-# Placeholder column names in the TDM files -- update once the files arrive.
-STOP_COLS = {"id": "STOP_ID", "boardings": "BOARDINGS"}
 
 pd.set_option("display.max_columns", 30)
 plt.rcParams["font.family"] = "Poppins"  # WFRC brand typeface
@@ -94,46 +94,58 @@ maz_pts["geometry"] = maz.representative_point()
 print(f"MAZ: {len(maz):,} rows | CRS: {maz.crs.to_string()}")
 ```
 
-### 1.2 Transit stops
+### 1.2 Boardings
 
-<!-- TODO: describe the TDM stop file (model year, scenario, which modes). -->
+The TDM writes boardings per **route x node x period x access mode**: peak
+(`pk`) and off-peak (`ok`), walk and drive access. `Purpose` is always `All`.
+Nodes are identified by the master network node number `N`.
 
 ```{python}
-#| eval: false
-stops = gpd.read_file(PATHS["stops"]).to_crs(CRS)
-print(f"Stops: {len(stops):,} rows | unique IDs: {stops[STOP_COLS['id']].nunique():,}")
+boardings = pd.read_csv(PATHS["boardings"], skipinitialspace=True)
+
+print(f"Rows: {len(boardings):,} | nodes: {boardings['N'].nunique():,}")
+boardings.groupby(["Period", "AccessMode"])["Board"].sum().round(0).unstack()
 ```
 
-### 1.3 Boardings
+### 1.3 Stop locations
 
-<!-- TODO: describe the TDM boarding file (period, daily vs peak, by route?). -->
+The boarding file has no coordinates. Stop locations come from the master
+network node shapefile, joined on `N`.
 
 ```{python}
-#| eval: false
-boardings = pd.read_csv(PATHS["boardings"])
-boardings.head()
+nodes = gpd.read_file(PATHS["nodes"]).to_crs(CRS)  # no-op: already 26912
+nodes["N"] = nodes["N"].astype(int)
+assert nodes["N"].is_unique
+
+missing = set(boardings["N"].astype(int)) - set(nodes["N"])
+print(f"Nodes: {len(nodes):,} | boarding nodes not in the network: {len(missing):,}")
 ```
 
 ## 2. Total boardings per stop
 
-The boarding file can have several rows per stop (for example one per route
-or time period). Sum them to one total per stop and attach it to the stop
-points.
+Sum every row for a node: both periods, both access modes, all routes. The
+result is daily boardings per node.
+
+A route passes through many nodes where it does not stop; those carry zero
+boardings. A **stop** here is a node with daily boardings > 0. Stops with zero
+modeled boardings would get zero weight anyway, so dropping them changes only
+the stop counts, not the weighted distances.
 
 ```{python}
-#| eval: false
 stop_board = (
-    boardings.groupby(STOP_COLS["id"], as_index=False)[STOP_COLS["boardings"]]
+    boardings.assign(N=boardings["N"].astype(int))
+    .groupby("N", as_index=False)["Board"]
     .sum()
-    .rename(columns={STOP_COLS["id"]: "stop_id", STOP_COLS["boardings"]: "boardings"})
+    .rename(columns={"N": "stop_id", "Board": "boardings"})
 )
-stops_b = stops.rename(columns={STOP_COLS["id"]: "stop_id"})[["stop_id", "geometry"]].merge(
-    stop_board, on="stop_id", how="left", validate="1:1"
-)
-stops_b["boardings"] = stops_b["boardings"].fillna(0)
+stop_board = stop_board[stop_board["boardings"] > 0]
 
-print(f"Stops with boardings > 0: {(stops_b['boardings'] > 0).sum():,} of {len(stops_b):,}")
-print(f"Total boardings: {stops_b['boardings'].sum():,.0f}")
+stops_b = nodes[["N", "geometry"]].rename(columns={"N": "stop_id"}).merge(
+    stop_board, on="stop_id", how="inner", validate="1:1"
+)
+
+print(f"Stops (daily boardings > 0): {len(stops_b):,}")
+print(f"Total daily boardings: {stops_b['boardings'].sum():,.0f}")
 ```
 
 ## 3. MAZ-to-stop distances within the cutoff
@@ -141,7 +153,6 @@ print(f"Total boardings: {stops_b['boardings'].sum():,.0f}")
 Long table: one row per MAZ-stop pair within `CUTOFF_MI`, distance in miles.
 
 ```{python}
-#| eval: false
 maz_xy = np.column_stack([maz_pts.geometry.x, maz_pts.geometry.y])
 stop_xy = np.column_stack([stops_b.geometry.x, stops_b.geometry.y])
 
@@ -164,7 +175,6 @@ print(f"MAZ-stop pairs within {CUTOFF_MI} mi: {len(pairs):,}")
 ## 4. Ridership-weighted distance and walk time
 
 ```{python}
-#| eval: false
 pairs["d_x_b"] = pairs["dist_mi"] * pairs["boardings"]
 
 agg = pairs.groupby("MAZID").agg(
@@ -221,6 +231,6 @@ result[out_cols].to_csv(PATHS["out"] / "maz_transit_walk_access.csv", index=Fals
 | Dataset | Source | Notes |
 |---|---|---|
 | MAZs | WFRC `WasatchFrontMAZ` REST service | 14,332 MAZs, EPSG:26912 |
-| Transit stops | TDM | TBD |
-| Stop boardings | TDM | TBD |
+| Stop boardings | TDM v1000 calibration run `C33`, `3-modechoice/_transit_brding_summary_node.csv` (from `WF-TDM-Documentation/_large_files`) | Temporary working copy |
+| Stop locations | `WFv1000_MasterNet_20260430_Node.shp` (from `WF-TDM-Development/1_Inputs/3_Highway/GIS`) | Temporary working copy; matches all boarding nodes |
 | Walk speed | `WF-TDM-Development` `GeneralParameters.block` | 2.5 mph |
