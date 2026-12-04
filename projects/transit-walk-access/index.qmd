@@ -13,7 +13,7 @@ transit, giving busier stops more weight than quiet ones.
 - Locate each MAZ by its **representative point** (always inside the polygon).
 - Measure the **straight-line distance** from each MAZ point to every transit
   stop, and keep only stops within the **2-mile cutoff**.
-- Average those distances, **weighted by each stop's total boardings** from the
+- Average those distances, **weighted by each stop's daily walk-access boardings** from the
   travel demand model (TDM).
 - Convert the weighted distance to **walk time** at the TDM walk speed
   (2.5 mph).
@@ -123,17 +123,20 @@ print(f"Nodes: {len(nodes):,} | boarding nodes not in the network: {len(missing)
 
 ## 2. Total boardings per stop
 
-Sum every row for a node: both periods, both access modes, all routes. The
-result is daily boardings per node.
+Keep only **walk-access** boardings (`AccessMode == "walk"`): this measures
+walking to transit, so riders who drive to a park-and-ride are left out of the
+weights. Then sum every remaining row for a node, both periods and all routes.
+The result is daily walk-access boardings per node.
 
 A route passes through many nodes where it does not stop; those carry zero
-boardings. A **stop** here is a node with daily boardings > 0. Stops with zero
-modeled boardings would get zero weight anyway, so dropping them changes only
+boardings. A **stop** here is a node with daily walk-access boardings > 0. Stops with zero
+modeled walk boardings would get zero weight anyway, so dropping them changes only
 the stop counts, not the weighted distances.
 
 ```{python}
 stop_board = (
-    boardings.assign(N=boardings["N"].astype(int))
+    boardings.query("AccessMode == 'walk'")
+    .assign(N=lambda d: d["N"].astype(int))
     .groupby("N", as_index=False)["Board"]
     .sum()
     .rename(columns={"N": "stop_id", "Board": "boardings"})
@@ -144,8 +147,8 @@ stops_b = nodes[["N", "geometry"]].rename(columns={"N": "stop_id"}).merge(
     stop_board, on="stop_id", how="inner", validate="1:1"
 )
 
-print(f"Stops (daily boardings > 0): {len(stops_b):,}")
-print(f"Total daily boardings: {stops_b['boardings'].sum():,.0f}")
+print(f"Stops (daily walk boardings > 0): {len(stops_b):,}")
+print(f"Total daily walk-access boardings: {stops_b['boardings'].sum():,.0f}")
 ```
 
 ## 3. MAZ-to-stop distances within the cutoff
@@ -202,7 +205,37 @@ result.drop(columns="geometry").describe()
 
 ### 5.2 Map
 
-<!-- TODO: choropleth of weighted walk time by MAZ. -->
+<!-- TODO: static choropleth of weighted walk time by MAZ for the site. -->
+
+Interactive map for local exploration only (`eval: false`, not rendered on the
+site). Run the cell in an interactive session to open it.
+
+```{python}
+#| eval: false
+m = result.explore(
+    column="wtd_time_min",
+    cmap="viridis_r",
+    scheme="quantiles",
+    k=7,
+    tiles="CartoDB positron",
+    missing_kwds={"color": "lightgrey", "label": f"No stop within {CUTOFF_MI:g} mi"},
+    style_kwds={"weight": 0.2, "color": "white", "fillOpacity": 0.7},
+    tooltip=["MAZID", "TAZID", "n_stops", "sum_boardings", "nearest_stop_mi",
+             "wtd_dist_mi", "wtd_time_min"],
+    legend_kwds={"caption": "Boarding-weighted walk time (min)"},
+    name="MAZ walk time",
+)
+stops_b.explore(
+    m=m,
+    color="black",
+    marker_kwds={"radius": 2},
+    tooltip=["stop_id", "boardings"],
+    name="Stops (walk boardings > 0)",
+)
+import folium
+folium.LayerControl().add_to(m)
+m
+```
 
 ### 5.3 Distribution
 
