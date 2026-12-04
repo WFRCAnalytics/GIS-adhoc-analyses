@@ -1,0 +1,20 @@
+# sources.yml
+# Registry of ArcGIS REST data sources used by this analysis only.
+# See projects/_template/sources.yml for the full schema.
+#
+# Transit stops and stop-level ridership come from the TDM directly (manual
+# files in _data/raw/), not REST. See sources.md.
+
+layers:
+
+  maz:
+    url: https://services1.arcgis.com/taguadKoI1XFwivx/ArcGIS/rest/services/WasatchFrontMAZ/FeatureServer/0
+    cache: _data/remote/maz.gpkg
+    description: Wasatch Front MAZ polygons (MAZID, TAZID)
+    out_sr: 26912
+
+  taz:
+    url: https://services1.arcgis.com/taguadKoI1XFwivx/ArcGIS/rest/services/WasatchFrontTAZ/FeatureServer/0
+    cache: _data/remote/taz.gpkg
+    description: Wasatch Front TAZ polygons (TAZID -> county, for the Salt Lake County map)
+    out_sr: 26912

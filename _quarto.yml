@@ -27,6 +27,8 @@ website:
         href: index.qmd
       - section: "2026"
         contents:
+          - text: "Transit Walk Access"
+            href: projects/transit-walk-access/index.qmd
           - text: "MAZ Numbering"
             href: projects/maz-numbering/index.qmd
           - text: "UTA Transit VMT 2026"
