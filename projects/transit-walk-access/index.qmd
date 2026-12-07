@@ -13,20 +13,26 @@ fig-dpi: 200
 For every microzone (MAZ), measure how far its residents walk to reach
 transit, giving busier stops more weight than quiet ones.
 
-- Locate each MAZ by its **representative point** (always inside the polygon).
-- Measure the **straight-line distance** from each MAZ point to every transit
-  stop, and keep only stops within the **2-mile cutoff**.
-- Average those distances, **weighted by each stop's daily walk-access
-  boardings** from the Wasatch Front travel demand model (TDM), v10.0-beta.2,
-  base year 2023.
-- Convert the weighted distance to **walk time** at the TDM walk speed
-  (2.5 mph).
+The analysis is a short pipeline. Each step below does **one thing**, shows the
+table it produces, and hands that table to the next step:
+
+| Step | What it does | Produces |
+|---|---|---|
+| 1 | Load MAZ polygons, reduce each to a point | `maz_pts` |
+| 2 | Load the model's raw boardings file | `boardings` |
+| 3 | Turn raw boardings into **daily walk boardings per stop** | `stop_board` |
+| 4 | Attach a location to each stop | `stops_b` |
+| 5 | Measure the distance from every MAZ to every stop within 2 mi | `pairs` |
+| 6 | Work the weighted average by hand for **one** MAZ | a worked example |
+| 7 | Repeat step 6 for **every** MAZ, and convert to walk time | `result` |
+
+Then results, maps, quality checks, and a CSV download.
 
 ## Method
 
-For MAZ $m$, let $S_m$ be the set of stops within the cutoff, $d_{mi}$ the
-straight-line distance in miles from the MAZ point to stop $i$, and $b_i$ the
-daily walk-access boardings at stop $i$:
+For MAZ $m$, let $S_m$ be the set of stops within the cutoff (2 miles),
+$d_{mi}$ the straight-line distance in miles from the MAZ point to stop $i$, and
+$b_i$ the daily walk-access boardings at stop $i$:
 
 $$
 \bar d_m = \frac{\sum_{i \in S_m} d_{mi}\, b_i}{\sum_{i \in S_m} b_i}
@@ -38,14 +44,22 @@ where $v_{walk}$ = 2.5 mph, the TDM default (`walkspeed` in
 `WF-TDM-Development/1_Inputs/0_GlobalData/GeneralParameters.block`). The TDM
 uses the same distance-to-time conversion, `distance / walkspeed * 60`.
 
-- **Distance**: computed in EPSG:26912 (UTM 12N, metres), the CRS the data
-  already arrives in, and converted to miles (1 mi = 1,609.344 m). Nothing
-  is reprojected.
-- **Pairs**: conceptually a full MAZ x stop distance matrix filtered to
-  $d \le$ cutoff. In practice a KD-tree returns only the pairs within the
-  cutoff, which gives the same long table without building every pair.
+In words: a stop with 500 boardings pulls the average toward itself ten times
+harder than a stop with 50.
+
+Data: boardings from the Wasatch Front travel demand model (TDM) v10.0-beta.2,
+base year 2023; stop locations from the TDM v1000 master network.
+
+Choices that apply throughout:
+
+- **Distance** is computed in EPSG:26912 (UTM 12N, metres), the CRS the data
+  already arrives in, and converted to miles (1 mi = 1,609.344 m). Nothing is
+  reprojected.
+- **MAZ location** is its representative point, which always lies inside the
+  polygon (a centroid can fall outside a curved or L-shaped one).
 - **MAZs with no stop within the cutoff** keep a row with empty (`NaN`)
-  distance and time.
+  distance and time in the analysis. In the exported CSV only, those empty
+  values are filled with **-99**.
 
 ```{python}
 import geopandas as gpd
@@ -76,72 +90,133 @@ pd.set_option("display.max_columns", 30)
 plt.rcParams["font.family"] = "Poppins"  # WFRC brand typeface
 ```
 
-## 1. Load the data
+## Step 1. MAZ points
 
-### 1.1 MAZs
+### 1.1 Read the MAZ polygons
 
-MAZ polygons come from the `WasatchFrontMAZ` REST service, requested
-directly in EPSG:26912.
+MAZ polygons come from the `WasatchFrontMAZ` REST service, requested directly in
+EPSG:26912. The TAZ layer is loaded alongside for county names (used later for
+the maps).
 
 ```{python}
 L = ensure_layers(["maz", "taz"])
 maz = gpd.read_file(L["maz"]).to_crs(CRS)  # no-op: already 26912
 taz = gpd.read_file(L["taz"], columns=["TAZID", "CO_NAME"]).to_crs(CRS)  # county lookup / outline only
 
-maz_pts = maz[["MAZID", "TAZID", "geometry"]].copy()
-maz_pts["geometry"] = maz.representative_point()
-
 print(f"MAZ: {len(maz):,} rows | CRS: {maz.crs.to_string()}")
 ```
 
-### 1.2 Boardings
+### 1.2 Reduce each polygon to a point
 
-Modeled boardings from the TDM v10.0-beta.2 base year 2023 run. The model
-writes boardings per **route x node x period x access mode**: peak (`pk`) and
-off-peak (`ok`), walk and drive access. `Purpose` is always `All`. Nodes are
-identified by the master network node number `N`.
+```{python}
+maz_pts = maz[["MAZID", "TAZID", "geometry"]].copy()
+maz_pts["geometry"] = maz.representative_point()
+
+maz_pts.head()
+```
+
+## Step 2. Raw boardings
+
+The TDM writes boardings per **route x node x period x access mode**. Here is
+the file as it comes, with only the columns we need.
 
 ```{python}
 boardings = pd.read_csv(PATHS["boardings"], skipinitialspace=True)
+board_cols = ["Period", "AccessMode", "Name", "N", "Board"]
 
-print(f"Rows: {len(boardings):,} | nodes: {boardings['N'].nunique():,}")
+print(f"{len(boardings):,} rows | {boardings['N'].nunique():,} distinct nodes")
+boardings[board_cols].head(8)
+```
+
+What the columns mean:
+
+- `N`: the master network node number. This is the stop identifier.
+- `Name`: the transit route.
+- `Period`: `pk` (peak) or `ok` (off-peak).
+- `AccessMode`: how riders reached the stop, `walk` or `drive`.
+- `Board`: modeled boardings for that row.
+
+One node therefore appears in many rows (every route x period x access mode
+that passes through it). The next step collapses them to one number per node.
+
+Total boardings by period and access mode, as a sanity check on what the file
+holds:
+
+```{python}
 boardings.groupby(["Period", "AccessMode"])["Board"].sum().round(0).unstack()
 ```
 
-## 2. Stops and their boardings
+## Step 3. Daily walk boardings per stop
 
-### 2.1 Total walk-access boardings per stop
+This is the weight $b_i$ in the formula. We build it in three small moves.
 
-Keep only **walk-access** boardings (`AccessMode == "walk"`): this measures
-walking to transit, so riders who drive to a park-and-ride are left out of the
-weights. Then sum every remaining row for a node, both periods and all routes.
-The result is daily walk-access boardings per node.
+### 3.1 Keep walk-access rows only
 
-A route passes through many nodes where it does not stop; those carry zero
-boardings. A **stop** here is a node with daily walk-access boardings > 0.
-Stops with zero modeled walk boardings would get zero weight anyway, so
-dropping them changes only the stop counts, not the weighted distances.
+The analysis measures walking to transit, so riders who drove to a
+park-and-ride are left out of the weights.
+
+```{python}
+walk = boardings.query("AccessMode == 'walk'")
+
+print(f"Rows before: {len(boardings):,}  ->  after: {len(walk):,}")
+print(f"Walk-access boardings: {walk['Board'].sum():,.0f}")
+```
+
+### 3.2 See what "sum per node" means on one stop
+
+Take a single busy node and look at its raw rows. Each row is one route in one
+period; the stop's daily boardings are their sum.
+
+```{python}
+example_node = walk.groupby("N")["Board"].sum().idxmax()  # busiest walk-access node
+
+example_rows = walk.loc[walk["N"] == example_node, board_cols].sort_values("Board", ascending=False)
+display(example_rows)
+print(f"Node {int(example_node)}: {len(example_rows)} rows sum to {example_rows['Board'].sum():,.1f} daily walk boardings")
+```
+
+### 3.3 Sum every node the same way
+
+The same operation, applied to all nodes at once: group by `N` and add up
+`Board`.
 
 ```{python}
 stop_board = (
-    boardings.query("AccessMode == 'walk'")
-    .assign(N=lambda d: d["N"].astype(int))
+    walk.assign(N=lambda d: d["N"].astype(int))
     .groupby("N", as_index=False)["Board"]
     .sum()
     .rename(columns={"N": "stop_id", "Board": "boardings"})
 )
+
+print(f"Nodes with a walk-boardings row: {len(stop_board):,}")
+stop_board.sort_values("boardings", ascending=False).head(8)
+```
+
+The first row should match the node and total from 3.2.
+
+### 3.4 Keep only real stops
+
+A route passes through many nodes where it does not stop. Those nodes carry
+zero boardings. A **stop** here is a node with daily walk boardings > 0. Zero
+boardings would give a stop zero weight anyway, so dropping them changes only
+the stop counts, not the weighted distances.
+
+```{python}
 stop_board = stop_board[stop_board["boardings"] > 0]
 
 print(f"Stops (daily walk boardings > 0): {len(stop_board):,}")
 print(f"Total daily walk-access boardings: {stop_board['boardings'].sum():,.0f}")
+stop_board.describe().T
 ```
 
-### 2.2 Stop locations
+## Step 4. Stop locations
 
 The boarding file has no coordinates. Stop locations come from the TDM v1000
-master network node shapefile (2026-11-25), joined on `N`. GDAL filters the shapefile on read
-(`where`), so only the stop nodes and the `N` column are loaded, not all
-network nodes.
+master network node shapefile (2026-11-25), joined on `N`. GDAL filters the
+shapefile on read (`where`), so only the stop nodes and the `N` column are
+loaded, not all network nodes.
+
+### 4.1 Read the stop nodes
 
 ```{python}
 stop_ids = stop_board["stop_id"].tolist()
@@ -151,20 +226,34 @@ nodes = gpd.read_file(
     where=f"N IN ({', '.join(map(str, stop_ids))})",
 ).to_crs(CRS)  # no-op: already 26912
 nodes["N"] = nodes["N"].astype(int)
-assert nodes["N"].is_unique
 
+print(f"Stop nodes read from the network: {len(nodes):,}")
+```
+
+### 4.2 Join boardings to locations
+
+Every stop must have a location, and each node must match exactly one boardings
+row.
+
+```{python}
+assert nodes["N"].is_unique
 missing = set(stop_ids) - set(nodes["N"])
 assert not missing, f"{len(missing):,} stop nodes not in the network: {sorted(missing)[:10]}"
 
 stops_b = nodes.rename(columns={"N": "stop_id"}).merge(
     stop_board, on="stop_id", how="inner", validate="1:1"
 )
-print(f"Stop nodes read from the network: {len(nodes):,}")
+stops_b.head()
 ```
 
-## 3. MAZ-to-stop distances within the cutoff
+## Step 5. MAZ-to-stop distances
 
-Long table: one row per MAZ-stop pair within `CUTOFF_MI`, distance in miles.
+We want a **long table with one row per MAZ-stop pair** within the cutoff.
+Conceptually that is every MAZ x every stop, filtered to $d \le$ 2 mi. A KD-tree
+returns only the pairs inside the cutoff, giving the same table without
+building every pair.
+
+### 5.1 Find the pairs
 
 ```{python}
 maz_xy = np.column_stack([maz_pts.geometry.x, maz_pts.geometry.y])
@@ -173,6 +262,15 @@ stop_xy = np.column_stack([stops_b.geometry.x, stops_b.geometry.y])
 pairs_raw = cKDTree(maz_xy).sparse_distance_matrix(
     cKDTree(stop_xy), max_distance=CUTOFF_MI * M_PER_MI, output_type="ndarray"
 )
+print(f"Pairs found by the KD-tree: {len(pairs_raw):,}")
+```
+
+### 5.2 Label them
+
+`i` and `j` are row positions; swap them for MAZ and stop IDs, convert metres to
+miles, and attach the stop's boardings.
+
+```{python}
 pairs = pd.DataFrame(
     {
         "MAZID": maz_pts["MAZID"].to_numpy()[pairs_raw["i"]],
@@ -183,10 +281,51 @@ pairs = pd.DataFrame(
 )
 pairs = pairs[pairs["dist_mi"] <= CUTOFF_MI]  # explicit cutoff filter
 
-print(f"MAZ-stop pairs within {CUTOFF_MI} mi: {len(pairs):,}")
+print(f"MAZ-stop pairs within {CUTOFF_MI:g} mi: {len(pairs):,}")
+pairs.sort_values(["MAZID", "dist_mi"]).head(8)
 ```
 
-## 4. Ridership-weighted distance and walk time
+## Step 6. Worked example: one MAZ
+
+Before doing all MAZs at once, here is the full calculation for a single MAZ,
+so each number in the formula can be seen. We pick a MAZ with 8 stops within the
+cutoff.
+
+### 6.1 Its stops
+
+```{python}
+example_maz = pairs.groupby("MAZID").size().pipe(lambda s: s[s == 8].index[0])
+
+ex = pairs.query("MAZID == @example_maz").sort_values("dist_mi").reset_index(drop=True)
+ex["d_x_b"] = ex["dist_mi"] * ex["boardings"]  # distance x boardings, one term of the numerator
+
+print(f"MAZ {example_maz}")
+ex[["stop_id", "dist_mi", "boardings", "d_x_b"]].round(3)
+```
+
+### 6.2 Numerator, denominator, ratio
+
+```{python}
+num = ex["d_x_b"].sum()
+den = ex["boardings"].sum()
+wtd_mi = num / den
+
+print(f"sum(d x b)  = {num:,.2f}")
+print(f"sum(b)      = {den:,.2f}")
+print(f"weighted d  = {num:,.2f} / {den:,.2f} = {wtd_mi:.3f} mi")
+print(f"weighted t  = {wtd_mi:.3f} mi / {WALK_SPEED_MPH:g} mph x 60 = {wtd_mi / WALK_SPEED_MPH * 60:.1f} min")
+print()
+print(f"for comparison: nearest stop {ex['dist_mi'].min():.3f} mi, unweighted mean {ex['dist_mi'].mean():.3f} mi")
+```
+
+The weighted distance sits closer to the busy stops than the plain mean does.
+
+## Step 7. The same calculation for every MAZ
+
+Step 6 was a group of rows reduced to a few numbers. Here is that operation
+applied to all MAZs at once with `groupby("MAZID")`.
+
+### 7.1 Aggregate the pairs
 
 ```{python}
 pairs["d_x_b"] = pairs["dist_mi"] * pairs["boardings"]
@@ -198,17 +337,35 @@ agg = pairs.groupby("MAZID").agg(
     nearest_stop_mi=("dist_mi", "min"),
     mean_dist_mi=("dist_mi", "mean"),  # unweighted, for comparison
 )
+agg.head()
+```
+
+### 7.2 Divide, and convert to time
+
+```{python}
 agg["wtd_dist_mi"] = agg["sum_d_x_b"] / agg["sum_boardings"].where(agg["sum_boardings"] > 0)
 agg["wtd_time_min"] = agg["wtd_dist_mi"] / WALK_SPEED_MPH * 60
 
+# the worked example from Step 6 must match its row here
+assert np.isclose(agg.loc[example_maz, "wtd_dist_mi"], wtd_mi)
+agg.loc[[example_maz], ["n_stops", "sum_boardings", "wtd_dist_mi", "wtd_time_min"]].round(3)
+```
+
+### 7.3 Attach back to every MAZ
+
+A left join keeps MAZs with no stop within the cutoff (their `n_stops` becomes
+0, the rest stay empty).
+
+```{python}
 result = maz[["MAZID", "TAZID", "geometry"]].merge(
     agg.drop(columns="sum_d_x_b").reset_index(), on="MAZID", how="left", validate="1:1"
 )
 result["n_stops"] = result["n_stops"].fillna(0).astype(int)
+
 result.drop(columns="geometry").describe()
 ```
 
-## 5. Results
+## Step 8. Results
 
 ```{python}
 has = result[result["n_stops"] > 0]
@@ -225,7 +382,7 @@ txt = {
 }
 ```
 
-### 5.1 Summary
+### 8.1 Summary
 
 - **`{python} txt["n_has"]` of `{python} txt["n_maz"]` MAZs
   (`{python} txt["pct_has"]`)** have at least one stop within
@@ -260,7 +417,7 @@ measures = {
 )
 ```
 
-### 5.2 Maps by county
+### 8.2 Maps by county
 
 One map per county, north to south, all on the same color scale. Each map
 shows the county's boundary within the model area (its TAZs merged), which is
@@ -373,7 +530,7 @@ folium.LayerControl().add_to(m)
 m
 ```
 
-### 5.3 Distribution
+### 8.3 Distribution
 
 Three distance measures for the same MAZs, on the same scale. Walk time is
 weighted distance x `{python} f"{60 / WALK_SPEED_MPH:g}"` min/mi, so it has the
@@ -433,7 +590,7 @@ ojs_define(dist_long=dist_long, dist_order=list(dist_panels.values()), cutoff_mi
 }
 ```
 
-## 6. Quality checks
+## Step 9. Quality checks
 
 The main check recomputes every MAZ's result **by brute force**: the full
 MAZ x stop distance matrix (in chunks, to limit memory), filtered to the
@@ -496,17 +653,18 @@ For information (not pass/fail):
 
 - **MAZs with no stop within the cutoff: `{python} txt["n_none"]`.** They are
   the grey MAZs on the map, mostly rural and outlying areas. Their distance
-  and time are empty (`NaN`) in the output.
+  and time are empty (`NaN`) in the analysis and -99 in the CSV.
 - **Stops with no MAZ within the cutoff:
   `{python} f"{len(stops_b) - stops_used:,}"` of
   `{python} f"{len(stops_b):,}"`.** A stop counted here lies outside the
   MAZ area and does not affect any result.
 
-## 7. Downloads {#downloads}
+## Step 10. Downloads {#downloads}
 
 One row per MAZ, all `{python} f"{len(result):,}"` MAZs. Distances are in miles and time in minutes,
 rounded to 4 decimals. MAZs with no stop within the cutoff have `n_stops = 0`
-and empty distance, boarding and time fields.
+and **-99** in every distance, boarding and time field (a placeholder, not a
+real value: filter on `n_stops > 0` before averaging).
 
 | Column | Meaning |
 |---|---|
@@ -524,7 +682,9 @@ out_cols = ["MAZID", "TAZID", "n_stops", "sum_boardings", "nearest_stop_mi",
             "mean_dist_mi", "wtd_dist_mi", "wtd_time_min"]
 out_csv = PATHS["out"] / "maz_transit_walk_access.csv"
 out_csv.parent.mkdir(parents=True, exist_ok=True)
-result[out_cols].sort_values("MAZID").round(4).to_csv(out_csv, index=False)
+# -99 marks "no stop within the cutoff" in the file only; `result` keeps NaN for the maps and stats
+NA_FILL = -99
+result[out_cols].sort_values("MAZID").round(4).fillna(NA_FILL).to_csv(out_csv, index=False)
 print(f"Saved {len(result):,} rows -> {out_csv}")
 ```
 
