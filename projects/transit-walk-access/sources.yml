@@ -10,7 +10,7 @@ layers:
   maz:
     url: https://services1.arcgis.com/taguadKoI1XFwivx/ArcGIS/rest/services/WasatchFrontMAZ/FeatureServer/0
     cache: _data/remote/maz.gpkg
-    description: Wasatch Front MAZ polygons (MAZID, TAZID)
+    description: Wasatch Front MAZ polygons (maz_id, TAZID)
     out_sr: 26912
 
   taz:

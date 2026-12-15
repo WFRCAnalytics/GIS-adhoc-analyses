@@ -37,6 +37,6 @@ Assigns a new consecutive `MAZID` (1 to N) to every Wasatch Front microzone (14,
 
 ## [Transit Walk Access](projects/transit-walk-access/index.qmd)
 
-Boarding-weighted average straight-line walk distance and walk time from each Wasatch Front microzone (MAZ) to the transit stops within 2 miles. Each stop is weighted by its daily walk-access boardings from the travel demand model, and distance is converted to time at the model's 2.5 mph walk speed. Also reports the nearest-stop distance and the unweighted mean for comparison.
+Four ways to measure straight-line walk distance and time from each Wasatch Front microzone (MAZ) to nearby transit stops, each offered as its own CSV: nearest stop, average distance to the stops within 2 miles, boarding-weighted average distance (stops weighted by their daily walk-access boardings from the travel demand model), and a logsum that rewards having several good stops nearby. Distance is converted to time at the model's 2.5 mph walk speed. Cutoff, walk speed and logsum parameters are adjustable at the top of the page.
 
 ![Boarding-weighted walk time to transit by MAZ, Salt Lake County. Click to enlarge.](projects/transit-walk-access/output/maz_walk_time_map_salt_lake.png){.lightbox group="transit-walk-access" width="60%"}
