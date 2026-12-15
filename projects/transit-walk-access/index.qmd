@@ -26,15 +26,17 @@ table it produces, and hands that table to the next step:
 
 | Step | What it does | Produces |
 |---|---|---|
-| 1 | Load MAZ polygons, reduce each to a point | `maz_pts` |
-| 2 | Load the model's raw boardings file | `boardings` |
-| 3 | Turn raw boardings into **daily walk boardings per stop** | `stop_board` |
-| 4 | Attach a location to each stop | `stops_b` |
-| 5 | Measure the distance from every MAZ to every stop within the cutoff | `pairs` |
-| 6 | Work all four methods by hand for **one** MAZ | a worked example |
-| 7 | Repeat step 6 for **every** MAZ | `result` |
+| [1. MAZ points](#step-1) | Load MAZ polygons, reduce each to a point | `maz_pts` |
+| [2. Raw boardings](#step-2) | Load the model's raw boardings file | `boardings` |
+| [3. Walk boardings per stop](#step-3) | Turn raw boardings into **daily walk boardings per stop** | `stop_board` |
+| [4. Stop locations](#step-4) | Attach a location to each stop | `stops_b` |
+| [5. MAZ-to-stop distances](#step-5) | Measure the distance from every MAZ to every stop within the cutoff | `pairs` |
+| [6. Worked example](#step-6) | Work all four methods by hand for **one** MAZ | a worked example |
+| [7. All MAZs](#step-7) | Repeat step 6 for **every** MAZ | `result` |
 
-Then results, maps, quality checks, and one CSV download per method.
+: {tbl-colwidths="[24,56,20]"}
+
+Then [results](#step-8), [maps](#step-8-2), [quality checks](#step-9), and [one CSV download per method](#downloads).
 
 ## Parameters
 
@@ -57,11 +59,6 @@ WALK_COEF_MULT = 2.0  # first-mile walk coefficient = this x IVT_COEF (mean -0.0
 WALK_THRESHOLD_MI = 1.0  # walk beyond this distance is penalized further (TDM: 1 mile)
 WALK_PENALTY_MULT = 1.5  # beyond-threshold coefficient = this x first-mile coefficient (mean -0.10875)
 
-# Presentation
-EXAMPLE_N_STOPS = 8  # worked example uses the MAZ whose stop count is closest to this
-PREVIEW_METHOD = "weighted"  # method + county saved as the site preview image
-PREVIEW_COUNTY = "SALT LAKE"
-
 # ---- Fixed / derived -------------------------------------------------------
 CRS = "EPSG:26912"  # UTM 12N, metres -- all distances measured here
 M_PER_MI = 1609.344
@@ -80,7 +77,7 @@ $v_{walk}$ = `{python} f"{WALK_SPEED_MPH:g}"` mph (`walkspeed` in
 `WF-TDM-Development/1_Inputs/0_GlobalData/GeneralParameters.block`):
 $t = d / v_{walk} \times 60$ minutes.
 
-::: {.panel-tabset}
+::: {.panel-tabset group="method"}
 
 ### Nearest stop
 
@@ -218,8 +215,7 @@ pd.set_option("display.max_columns", 30)
 plt.rcParams["font.family"] = "Poppins"  # WFRC brand typeface
 ```
 
-## Step 1. MAZ points
-
+## Step 1. MAZ points {#step-1}
 ### 1.1 Read the MAZ polygons
 
 MAZ polygons come from the `WasatchFrontMAZ` REST service, requested directly in
@@ -243,8 +239,7 @@ maz_pts["geometry"] = maz.representative_point()
 maz_pts.head()
 ```
 
-## Step 2. Raw boardings
-
+## Step 2. Raw boardings {#step-2}
 The TDM writes boardings per **route x node x period x access mode**. Here is
 the file as it comes, with only the columns we need.
 
@@ -274,8 +269,7 @@ holds:
 boardings.groupby(["Period", "AccessMode"])["Board"].sum().round(0).unstack()
 ```
 
-## Step 3. Daily walk boardings per stop
-
+## Step 3. Daily walk boardings per stop {#step-3}
 This is the weight $b_i$ in the formula. We build it in three small moves.
 
 ### 3.1 Keep walk-access rows only
@@ -337,8 +331,7 @@ print(f"Total daily walk-access boardings: {stop_board['boardings'].sum():,.0f}"
 stop_board.describe().T
 ```
 
-## Step 4. Stop locations
-
+## Step 4. Stop locations {#step-4}
 The boarding file has no coordinates. Stop locations come from the TDM v1000
 master network node shapefile (2026-11-25), joined on `N`. GDAL filters the
 shapefile on read (`where`), so only the stop nodes and the `N` column are
@@ -374,8 +367,7 @@ stops_b = nodes.rename(columns={"N": "stop_id"}).merge(
 stops_b.head()
 ```
 
-## Step 5. MAZ-to-stop distances
-
+## Step 5. MAZ-to-stop distances {#step-5}
 We want a **long table with one row per MAZ-stop pair** within the cutoff.
 Conceptually that is every MAZ x every stop, filtered to $d \le$ `{python} f"{CUTOFF_MI:g}"` mi. A KD-tree
 returns only the pairs inside the cutoff, giving the same table without
@@ -413,11 +405,10 @@ print(f"MAZ-stop pairs within {CUTOFF_MI:g} mi: {len(pairs):,}")
 pairs.sort_values(["maz_id", "dist_mi"]).head(8)
 ```
 
-## Step 6. Worked example: one MAZ
-
+## Step 6. Worked example: one MAZ {#step-6}
 Before doing all MAZs at once, here is the full calculation for a single MAZ,
 so each number in each formula can be seen. We pick the MAZ whose stop count is
-closest to `{python} EXAMPLE_N_STOPS`.
+closest to 8.
 
 ### 6.1 Its stops
 
@@ -427,7 +418,7 @@ logsum.
 
 ```{python}
 stops_per_maz = pairs.groupby("maz_id").size()
-example_maz = (stops_per_maz - EXAMPLE_N_STOPS).abs().idxmin()
+example_maz = (stops_per_maz - 8).abs().idxmin()  # the MAZ with about 8 stops: a short, readable table
 
 ex = pairs.query("maz_id == @example_maz").sort_values("dist_mi").reset_index(drop=True)
 ex["d_x_b"] = ex["dist_mi"] * ex["boardings"]  # distance x boardings (weighted numerator)
@@ -442,7 +433,7 @@ ex[["stop_id", "dist_mi", "boardings", "d_x_b", "time_min", "pen_min", "utility"
 
 ### 6.2 The four methods
 
-::: {.panel-tabset}
+::: {.panel-tabset group="method"}
 
 #### Nearest stop
 
@@ -501,8 +492,7 @@ answer: `{python} f"{logsum_time_min(ex['dist_mi'], ex['boardings']):.1f}"` min.
 
 :::
 
-## Step 7. The same calculation for every MAZ
-
+## Step 7. The same calculation for every MAZ {#step-7}
 Step 6 was a group of rows reduced to a few numbers per method. Here is that
 operation applied to all MAZs at once with `groupby("maz_id")`.
 
@@ -566,8 +556,7 @@ result["n_stops"] = result["n_stops"].fillna(0).astype(int)
 result.drop(columns="geometry").describe()
 ```
 
-## Step 8. Results
-
+## Step 8. Results {#step-8}
 ```{python}
 has = result[result["n_stops"] > 0]
 cutoff_min = CUTOFF_MI * MIN_PER_MI  # the cutoff, as walk time
@@ -629,7 +618,7 @@ summary = pd.concat(
 summary.style.format("{:,.2f}")
 ```
 
-### 8.2 Maps by county
+### 8.2 Maps by county {#step-8-2}
 
 One map per county, north to south. Each map shows the county's boundary within
 the model area (its TAZs merged), which is the full county everywhere except Box
@@ -701,13 +690,13 @@ def plot_county_maps(method):
         left.spines["left"].set_visible(False)
         cax.set_title(f"{METHODS[method]}\ndistance / time", color=TEXT_PRIMARY, fontsize=9, pad=8)
 
-        if method == PREVIEW_METHOD and co_name == PREVIEW_COUNTY:
+        if method == "weighted" and co_name == "SALT LAKE":  # saved as the site preview image
             PATHS["out"].mkdir(parents=True, exist_ok=True)
             fig.savefig(PATHS["out"] / "maz_walk_time_map_salt_lake.png", dpi=200)
         plt.show()
 ```
 
-::: {.panel-tabset}
+::: {.panel-tabset group="method"}
 
 #### Nearest stop
 
@@ -861,8 +850,7 @@ ojs_define(dist_long=dist_long, dist_order=list(dist_panels.values()), x_max=x_m
 }
 ```
 
-## Step 9. Quality checks
-
+## Step 9. Quality checks {#step-9}
 The main check recomputes every MAZ's result for **all four methods by brute
 force**: the full MAZ x stop distance matrix (in chunks, to limit memory),
 filtered to the cutoff, then reduced. It must match the KD-tree result exactly,
@@ -1019,5 +1007,7 @@ write_csv(result[["maz_id", "TAZID", "n_stops", "sum_boardings"]], "maz_transit_
 | Stop boardings | TDM v10.0-beta.2, base year 2023: `transit_brding_summary_node.csv` | Daily walk-access boardings per node |
 | Stop locations | TDM v1000 master network nodes, `WFv1000_MasterNet_20261125_Node.shp` | Joined to boardings on `N` |
 | Walk speed | TDM `GeneralParameters.block` (`walkspeed`) | `{python} f"{WALK_SPEED_MPH:g}"` mph |
-| Logsum method | *Example Logsum Walk Access to Transit Calculation.xlsx* | As received from David Ory by email, Dec 9, 2026 (workbook not kept in the repo). Defines the calculation; its own values (3.5 mph, 15-min threshold) are not used here |
-| Logsum coefficients | TDM `1_Inputs/0_GlobalData/4_ModeChoice/coeffs/MC_Coefficients_{HBW,HBO,HBC,NHB}.txt` | Simple average over the four purposes (in-vehicle -0.045, -0.035, -0.025, -0.040 give -0.03625; walk 2x and 1.5x of that). Checked in the TDM repo on 2026-12-15 |
+| Logsum method | Example logsum workbook (*Example Logsum Walk Access to Transit Calculation.xlsx*) | From David Ory, by email, Dec 9, 2026; not kept in the repo. Defines the calculation only; its own values (3.5 mph, 15-min threshold) are not used |
+| Logsum coefficients | TDM mode choice coefficient files for HBW, HBO, HBC and NHB (`MC_Coefficients_*.txt`) | Simple average over the four purposes: in-vehicle -0.03625, walk 2x of that (first mile) and 1.5x again (beyond 1 mi). Checked 2026-12-15; full path in `sources.md` |
+
+: {tbl-colwidths="[16,38,46]"}
