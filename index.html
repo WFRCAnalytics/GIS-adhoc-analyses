@@ -36,7 +36,7 @@ ul.task-list li input[type="checkbox"] {
 <script src="site_libs/quarto-search/fuse.min.js"></script>
 <script src="site_libs/quarto-search/quarto-search.js"></script>
 <meta name="quarto:offset" content="./">
-<link href="site_libs\quarto-contrib\quarto-project\WFRCAnalytics\wfrc-brand\assets\logo\abbreviated\WFRC_logo_abbreviated_color_transparent.png" rel="icon" type="image/png">
+<link href="site_libs\quarto-contrib\quarto-project\WFRCAnalytics\wfrc-brand\assets\logo\WFRC_favicon_square.png" rel="icon" type="image/png">
 <script src="site_libs/quarto-html/quarto.js" type="module"></script>
 <script src="site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
 <script src="site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
@@ -52,9 +52,9 @@ ul.task-list li input[type="checkbox"] {
 <script id="quarto-axe-checker-options" type="text/plain">dHJ1ZQ==</script>
 <script src="site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="site_libs/bootstrap/bootstrap-1a961dc1143a0c01d0fdc36cc2239492.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="site_libs/bootstrap/bootstrap-dark-6ae2621facc82204d567e3cd11e3c288.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="site_libs/bootstrap/bootstrap-1a961dc1143a0c01d0fdc36cc2239492.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="site_libs/bootstrap/bootstrap-49a31980c2c9cb13ec83f2d9947a7a8d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="site_libs/bootstrap/bootstrap-dark-8e6f8c7dd29ec171753ea29f6d7431ee.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="site_libs/bootstrap/bootstrap-49a31980c2c9cb13ec83f2d9947a7a8d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script src="site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
 <link href="site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
 <link href="site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
@@ -535,7 +535,7 @@ ul.task-list li input[type="checkbox"] {
 </section>
 <section id="transit-walk-access" class="level2">
 <h2 class="anchored" data-anchor-id="transit-walk-access"><a href="./projects/transit-walk-access/index.html">Transit Walk Access</a></h2>
-<p>Boarding-weighted average straight-line walk distance and walk time from each Wasatch Front microzone (MAZ) to the transit stops within 2 miles. Each stop is weighted by its daily walk-access boardings from the travel demand model, and distance is converted to time at the model’s 2.5 mph walk speed. Also reports the nearest-stop distance and the unweighted mean for comparison.</p>
+<p>Four ways to measure straight-line walk distance and time from each Wasatch Front microzone (MAZ) to nearby transit stops, each offered as its own CSV: nearest stop, average distance to the stops within 2 miles, boarding-weighted average distance (stops weighted by their daily walk-access boardings from the travel demand model), and a logsum that rewards having several good stops nearby. Distance is converted to time at the model’s 2.5 mph walk speed. Cutoff, walk speed and logsum parameters are adjustable at the top of the page.</p>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
 <p><a href="projects/transit-walk-access/output/maz_walk_time_map_salt_lake.png" class="lightbox" data-gallery="transit-walk-access" title="Boarding-weighted walk time to transit by MAZ, Salt Lake County. Click to enlarge."><img src="projects/transit-walk-access/output/maz_walk_time_map_salt_lake.png" class="img-fluid figure-img" style="width:60.0%" alt="Boarding-weighted walk time to transit by MAZ, Salt Lake County. Click to enlarge."></a></p>
@@ -1166,44 +1166,7 @@ ul.task-list li input[type="checkbox"] {
 <p>© 2026 <a href="https://wfrc.utah.gov/">Wasatch Front Regional Council</a></p>
 </div>   
     <div class="nav-footer-center">
-      <ul class="footer-items list-unstyled">
-    <li class="nav-item compact">
-    <a class="nav-link" href="https://github.com/WFRCAnalytics/" target="_blank">
-      <i class="bi bi-github" role="img" aria-label="GitHub">
-</i> 
-    </a>
-  </li>  
-    <li class="nav-item compact">
-    <a class="nav-link" href="https://www.facebook.com/WasatchFrontRegionalCouncil/" target="_blank">
-      <i class="bi bi-facebook" role="img" aria-label="Facebook">
-</i> 
-    </a>
-  </li>  
-    <li class="nav-item compact">
-    <a class="nav-link" href="https://twitter.com/wasatchcouncil/" target="_blank">
-      <i class="bi bi-twitter-x" role="img" aria-label="X (Twitter)">
-</i> 
-    </a>
-  </li>  
-    <li class="nav-item compact">
-    <a class="nav-link" href="https://www.instagram.com/wasatchfrontregionalcouncil/" target="_blank">
-      <i class="bi bi-instagram" role="img" aria-label="Instagram">
-</i> 
-    </a>
-  </li>  
-    <li class="nav-item compact">
-    <a class="nav-link" href="https://www.linkedin.com/company/wasatch-front-regional-council/" target="_blank">
-      <i class="bi bi-linkedin" role="img" aria-label="LinkedIn">
-</i> 
-    </a>
-  </li>  
-    <li class="nav-item compact">
-    <a class="nav-link" href="https://www.youtube.com/user/wfrcvideo/" target="_blank">
-      <i class="bi bi-youtube" role="img" aria-label="YouTube">
-</i> 
-    </a>
-  </li>  
-</ul>
+      &nbsp;
     </div>
     <div class="nav-footer-right">
       <ul class="footer-items list-unstyled">
