@@ -1,7 +1,7 @@
 # transit-walk-access
 
-Ridership-weighted average walk distance and time from each MAZ to the
-transit stops within a walk cutoff.
+Four methods (nearest stop, average, boarding-weighted average, logsum) for
+walk distance and time from each MAZ to nearby transit stops. One CSV per method.
 
 ## What / why
 
@@ -17,6 +17,12 @@ Method decisions (2026-12-04):
 - Distance: straight-line, computed in EPSG:26912 metres and converted to
   miles (1 mi = 1,609.344 m); no reprojection.
 - Cutoff: 2 miles. Reported distances in miles.
+- Methods (2026-12-15 update: split into four CSVs, fields `maz_id`,
+  `time_wtransit_acc`, `dist_wtransit_acc`): nearest, unweighted mean,
+  boarding-weighted mean, and logsum (see the page and the example workbook
+  `Example Logsum Walk Access to Transit Calculation.xlsx`). All parameters are
+  set in the Parameters cell of `index.qmd`.
+- MAZ ID field is `maz_id` (renamed from `MAZID` in the REST service).
 - Weighting: boarding-weighted mean, sum(d_i * b_i) / sum(b_i), over stops
   within the cutoff; b_i = daily walk-access boardings per stop.
 - Walk time: weighted distance / 2.5 mph * 60 (TDM `walkspeed`,

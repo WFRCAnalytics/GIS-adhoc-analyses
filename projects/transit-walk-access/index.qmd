@@ -1,8 +1,9 @@
 ---
 title: "Transit Walk Access"
-subtitle: "Ridership-weighted walk distance and time from MAZs to nearby transit stops"
+subtitle: "Four ways to measure walk distance and time from MAZs to nearby transit stops"
 author: "Pukar Bhandari"
 date: 2026-12-04
+date-modified: 2026-12-15
 image: output/maz_walk_time_map_salt_lake.png
 fig-format: png  # plain PNG: Quarto's default retina format pins each image's display size, which breaks multi-column layouts
 fig-dpi: 200
@@ -11,7 +12,14 @@ fig-dpi: 200
 ## Goal
 
 For every microzone (MAZ), measure how far its residents walk to reach
-transit, giving busier stops more weight than quiet ones.
+transit. Four **separate methodologies** are computed side by side, each
+producing the same three fields per MAZ (`maz_id`, `time_wtransit_acc`,
+`dist_wtransit_acc`) and its own CSV download:
+
+1. **Nearest stop**
+2. **Average distance** to all stops within the cutoff
+3. **Weighted average distance**, giving busier stops more weight
+4. **Logsum**, a utility-based combination of all stops within the cutoff
 
 The analysis is a short pipeline. Each step below does **one thing**, shows the
 table it produces, and hands that table to the next step:
@@ -22,30 +30,132 @@ table it produces, and hands that table to the next step:
 | 2 | Load the model's raw boardings file | `boardings` |
 | 3 | Turn raw boardings into **daily walk boardings per stop** | `stop_board` |
 | 4 | Attach a location to each stop | `stops_b` |
-| 5 | Measure the distance from every MAZ to every stop within 2 mi | `pairs` |
-| 6 | Work the weighted average by hand for **one** MAZ | a worked example |
-| 7 | Repeat step 6 for **every** MAZ, and convert to walk time | `result` |
+| 5 | Measure the distance from every MAZ to every stop within the cutoff | `pairs` |
+| 6 | Work all four methods by hand for **one** MAZ | a worked example |
+| 7 | Repeat step 6 for **every** MAZ | `result` |
 
-Then results, maps, quality checks, and a CSV download.
+Then results, maps, quality checks, and one CSV download per method.
+
+## Parameters
+
+Everything that can reasonably change lives in this one cell. Edit a value and
+re-render: the calculations, the text, the maps and the CSVs all follow.
+
+```{python}
+# ---- Adjustable parameters -------------------------------------------------
+import numpy as np
+
+CUTOFF_MI = 2.0  # stops farther than this from a MAZ point are ignored
+WALK_SPEED_MPH = 2.5  # TDM default: GeneralParameters.block `walkspeed`
+
+# Logsum walk-time utility: simple average of the four TDM purposes' mode choice
+# coefficients (MC_Coefficients_HBW/HBO/HBC/NHB.txt). In every file the first-mile
+# walk coefficient is 2 x ivt_coef and the beyond-one-mile coefficient is 1.5 x that.
+#   ivt_coef: HBW -0.045, HBO -0.035, HBC -0.025, NHB -0.040  ->  mean -0.03625
+IVT_COEF = np.mean([-0.045, -0.035, -0.025, -0.040])  # in-vehicle time coefficient, utility per minute
+WALK_COEF_MULT = 2.0  # first-mile walk coefficient = this x IVT_COEF (mean -0.0725)
+WALK_THRESHOLD_MI = 1.0  # walk beyond this distance is penalized further (TDM: 1 mile)
+WALK_PENALTY_MULT = 1.5  # beyond-threshold coefficient = this x first-mile coefficient (mean -0.10875)
+
+# Presentation
+EXAMPLE_N_STOPS = 8  # worked example uses the MAZ whose stop count is closest to this
+PREVIEW_METHOD = "weighted"  # method + county saved as the site preview image
+PREVIEW_COUNTY = "SALT LAKE"
+
+# ---- Fixed / derived -------------------------------------------------------
+CRS = "EPSG:26912"  # UTM 12N, metres -- all distances measured here
+M_PER_MI = 1609.344
+WALK_COEF = IVT_COEF * WALK_COEF_MULT  # utility per walk minute
+MIN_PER_MI = 60 / WALK_SPEED_MPH
+WALK_THRESHOLD_MIN = WALK_THRESHOLD_MI * MIN_PER_MI  # the threshold as walk time (24 min at 2.5 mph)
+```
 
 ## Method
 
-For MAZ $m$, let $S_m$ be the set of stops within the cutoff (2 miles),
-$d_{mi}$ the straight-line distance in miles from the MAZ point to stop $i$, and
-$b_i$ the daily walk-access boardings at stop $i$:
+For MAZ $m$, let $S_m$ be the set of stops within the cutoff
+(`{python} f"{CUTOFF_MI:g}"` miles), $d_{mi}$ the straight-line distance in
+miles from the MAZ point to stop $i$, and $b_i$ the daily walk-access boardings
+at stop $i$. A distance becomes a walk time at the TDM default
+$v_{walk}$ = `{python} f"{WALK_SPEED_MPH:g}"` mph (`walkspeed` in
+`WF-TDM-Development/1_Inputs/0_GlobalData/GeneralParameters.block`):
+$t = d / v_{walk} \times 60$ minutes.
+
+::: {.panel-tabset}
+
+### Nearest stop
 
 $$
-\bar d_m = \frac{\sum_{i \in S_m} d_{mi}\, b_i}{\sum_{i \in S_m} b_i}
+d_m = \min_{i \in S_m} d_{mi}
 \qquad
-\bar t_m = \frac{\bar d_m}{v_{walk}} \times 60 \;\text{minutes}
+t_m = \frac{d_m}{v_{walk}} \times 60
 $$
 
-where $v_{walk}$ = 2.5 mph, the TDM default (`walkspeed` in
-`WF-TDM-Development/1_Inputs/0_GlobalData/GeneralParameters.block`). The TDM
-uses the same distance-to-time conversion, `distance / walkspeed * 60`.
+The closest stop only. Ignores every other stop and all boardings.
 
-In words: a stop with 500 boardings pulls the average toward itself ten times
-harder than a stop with 50.
+### Average distance
+
+$$
+d_m = \frac{1}{|S_m|} \sum_{i \in S_m} d_{mi}
+\qquad
+t_m = \frac{d_m}{v_{walk}} \times 60
+$$
+
+The plain mean over every stop within the cutoff. Every stop counts equally.
+
+### Weighted average
+
+$$
+d_m = \frac{\sum_{i \in S_m} d_{mi}\, b_i}{\sum_{i \in S_m} b_i}
+\qquad
+t_m = \frac{d_m}{v_{walk}} \times 60
+$$
+
+The mean over every stop within the cutoff, weighted by boardings: a stop with
+500 boardings pulls the average toward itself ten times harder than a stop with
+50.
+
+### Logsum
+
+Each stop's walk time $t_{mi} = d_{mi} / v_{walk} \times 60$ is turned into a
+utility, with walking beyond
+`{python} f"{WALK_THRESHOLD_MI:g}"` mile
+(`{python} f"{WALK_THRESHOLD_MIN:g}"` minutes) costing
+`{python} f"{WALK_PENALTY_MULT:g}"` times as much per minute:
+
+$$
+u_{mi} = \beta_{walk}\,\big[\min(t_{mi}, T) + P\,\max(t_{mi} - T,\, 0)\big]
+$$
+
+The stops are then combined as a boarding-weighted logsum, and the result is
+converted back to an equivalent walk time and distance:
+
+$$
+L_m = \ln\!\left(\frac{\sum_{i \in S_m} b_i\, e^{u_{mi}}}{\sum_{i \in S_m} b_i}\right)
+\qquad
+t_m = \frac{L_m}{\beta_{walk}}
+\qquad
+d_m = \frac{t_m \, v_{walk}}{60}
+$$
+
+where $\beta_{walk}$ = `{python} f"{IVT_COEF:g}"` x
+`{python} f"{WALK_COEF_MULT:g}"` = `{python} f"{WALK_COEF:g}"` per minute,
+$T$ = `{python} f"{WALK_THRESHOLD_MIN:g}"` min and $P$ =
+`{python} f"{WALK_PENALTY_MULT:g}"`. The coefficients are the TDM mode choice
+values, averaged over the four trip purposes (`MC_Coefficients_*.txt`):
+in-vehicle `{python} f"{IVT_COEF:g}"`, first-mile walk
+`{python} f"{WALK_COEF:g}"`, beyond one mile
+`{python} f"{WALK_COEF * WALK_PENALTY_MULT:g}"`. The structure of the calculation follows the example
+workbook from David Ory (see Data sources); Step 9 reproduces that workbook's
+worked example using its own 3.5 mph and coefficients.
+
+Unlike the other three, the logsum rewards having **several good options**: two
+equally close stops give a shorter equivalent time than one. Because walk
+minutes past $T$ are penalized, $t_m$ is an *equivalent* time, not a measured
+one, and it can exceed the cutoff's own walk time. The workbook has no cutoff;
+the cutoff here is this analysis's own addition, applied the same way to all
+four methods.
+
+:::
 
 Data: boardings from the Wasatch Front travel demand model (TDM) v10.0-beta.2,
 base year 2023; stop locations from the TDM v1000 master network.
@@ -58,7 +168,7 @@ Choices that apply throughout:
 - **MAZ location** is its representative point, which always lies inside the
   polygon (a centroid can fall outside a curved or L-shaped one).
 - **MAZs with no stop within the cutoff** keep a row with empty (`NaN`)
-  distance and time in the analysis. In the exported CSV only, those empty
+  distance and time in the analysis. In the exported CSVs only, those empty
   values are filled with **-99**.
 
 ```{python}
@@ -73,11 +183,6 @@ from shapely.geometry import box
 
 from gis_adhoc_analyses.layer_cache import ensure_layers
 
-CRS = "EPSG:26912"  # UTM 12N, metres -- all distances measured here
-M_PER_MI = 1609.344
-CUTOFF_MI = 2.0  # stops farther than this from a MAZ point are ignored
-WALK_SPEED_MPH = 2.5  # TDM default: GeneralParameters.block `walkspeed`
-
 PATHS = {
     # TDM node-level boardings, one row per route x node x period x access mode
     "boardings": "_data/raw/___v10.0-beta.2__Base Year__2023___transit_brding_summary_node.csv",
@@ -85,6 +190,29 @@ PATHS = {
     "nodes": "_data/raw/WFv1000_MasterNet_20261125_Node.shp",
     "out": Path("output"),
 }
+
+# The four methodologies: key -> display name. Result columns are
+# "<key>_dist_mi" and "<key>_time_min"; CSVs are maz_transit_walk_access_<key>.csv.
+METHODS = {
+    "nearest": "Nearest stop",
+    "average": "Average distance",
+    "weighted": "Weighted average",
+    "logsum": "Logsum",
+}
+
+
+def penalized_min(t_min, thr=WALK_THRESHOLD_MIN, pen=WALK_PENALTY_MULT):
+    """Walk minutes with minutes beyond the threshold counted `pen` times."""
+    t_min = np.asarray(t_min, dtype=float)
+    return np.minimum(t_min, thr) + pen * np.maximum(t_min - thr, 0)
+
+
+def logsum_time_min(dist_mi, boardings, speed=WALK_SPEED_MPH, coef=WALK_COEF, thr=WALK_THRESHOLD_MIN, pen=WALK_PENALTY_MULT):
+    """Logsum equivalent walk time (min) over one MAZ's stops."""
+    d, b = np.asarray(dist_mi, dtype=float), np.asarray(boardings, dtype=float)
+    u = coef * penalized_min(d / speed * 60, thr, pen)
+    return np.log((b * np.exp(u)).sum() / b.sum()) / coef
+
 
 pd.set_option("display.max_columns", 30)
 plt.rcParams["font.family"] = "Poppins"  # WFRC brand typeface
@@ -95,8 +223,8 @@ plt.rcParams["font.family"] = "Poppins"  # WFRC brand typeface
 ### 1.1 Read the MAZ polygons
 
 MAZ polygons come from the `WasatchFrontMAZ` REST service, requested directly in
-EPSG:26912. The TAZ layer is loaded alongside for county names (used later for
-the maps).
+EPSG:26912. The service names the ID field `maz_id`. The TAZ layer is loaded
+alongside for county names (used later for the maps).
 
 ```{python}
 L = ensure_layers(["maz", "taz"])
@@ -109,7 +237,7 @@ print(f"MAZ: {len(maz):,} rows | CRS: {maz.crs.to_string()}")
 ### 1.2 Reduce each polygon to a point
 
 ```{python}
-maz_pts = maz[["MAZID", "TAZID", "geometry"]].copy()
+maz_pts = maz[["maz_id", "TAZID", "geometry"]].copy()
 maz_pts["geometry"] = maz.representative_point()
 
 maz_pts.head()
@@ -249,7 +377,7 @@ stops_b.head()
 ## Step 5. MAZ-to-stop distances
 
 We want a **long table with one row per MAZ-stop pair** within the cutoff.
-Conceptually that is every MAZ x every stop, filtered to $d \le$ 2 mi. A KD-tree
+Conceptually that is every MAZ x every stop, filtered to $d \le$ `{python} f"{CUTOFF_MI:g}"` mi. A KD-tree
 returns only the pairs inside the cutoff, giving the same table without
 building every pair.
 
@@ -273,7 +401,7 @@ miles, and attach the stop's boardings.
 ```{python}
 pairs = pd.DataFrame(
     {
-        "MAZID": maz_pts["MAZID"].to_numpy()[pairs_raw["i"]],
+        "maz_id": maz_pts["maz_id"].to_numpy()[pairs_raw["i"]],
         "stop_id": stops_b["stop_id"].to_numpy()[pairs_raw["j"]],
         "dist_mi": pairs_raw["v"] / M_PER_MI,
         "boardings": stops_b["boardings"].to_numpy()[pairs_raw["j"]],
@@ -282,83 +410,156 @@ pairs = pd.DataFrame(
 pairs = pairs[pairs["dist_mi"] <= CUTOFF_MI]  # explicit cutoff filter
 
 print(f"MAZ-stop pairs within {CUTOFF_MI:g} mi: {len(pairs):,}")
-pairs.sort_values(["MAZID", "dist_mi"]).head(8)
+pairs.sort_values(["maz_id", "dist_mi"]).head(8)
 ```
 
 ## Step 6. Worked example: one MAZ
 
 Before doing all MAZs at once, here is the full calculation for a single MAZ,
-so each number in the formula can be seen. We pick a MAZ with 8 stops within the
-cutoff.
+so each number in each formula can be seen. We pick the MAZ whose stop count is
+closest to `{python} EXAMPLE_N_STOPS`.
 
 ### 6.1 Its stops
 
+The same table feeds all four methods. The last four columns are only needed by
+the logsum: walk time, penalized walk time, utility, and the stop's weight in the
+logsum.
+
 ```{python}
-example_maz = pairs.groupby("MAZID").size().pipe(lambda s: s[s == 8].index[0])
+stops_per_maz = pairs.groupby("maz_id").size()
+example_maz = (stops_per_maz - EXAMPLE_N_STOPS).abs().idxmin()
 
-ex = pairs.query("MAZID == @example_maz").sort_values("dist_mi").reset_index(drop=True)
-ex["d_x_b"] = ex["dist_mi"] * ex["boardings"]  # distance x boardings, one term of the numerator
+ex = pairs.query("maz_id == @example_maz").sort_values("dist_mi").reset_index(drop=True)
+ex["d_x_b"] = ex["dist_mi"] * ex["boardings"]  # distance x boardings (weighted numerator)
+ex["time_min"] = ex["dist_mi"] / WALK_SPEED_MPH * 60
+ex["pen_min"] = penalized_min(ex["time_min"])
+ex["utility"] = WALK_COEF * ex["pen_min"]
+ex["b_x_expu"] = ex["boardings"] * np.exp(ex["utility"])
 
-print(f"MAZ {example_maz}")
-ex[["stop_id", "dist_mi", "boardings", "d_x_b"]].round(3)
+print(f"MAZ {example_maz}: {len(ex)} stops within {CUTOFF_MI:g} mi")
+ex[["stop_id", "dist_mi", "boardings", "d_x_b", "time_min", "pen_min", "utility", "b_x_expu"]].round(3)
 ```
 
-### 6.2 Numerator, denominator, ratio
+### 6.2 The four methods
+
+::: {.panel-tabset}
+
+#### Nearest stop
+
+```{python}
+ex_nearest_mi = ex["dist_mi"].min()
+ex_nearest_min = ex_nearest_mi / WALK_SPEED_MPH * 60
+
+print(f"nearest d = min of {len(ex)} distances = {ex_nearest_mi:.3f} mi")
+print(f"time      = {ex_nearest_mi:.3f} mi / {WALK_SPEED_MPH:g} mph x 60 = {ex_nearest_min:.1f} min")
+```
+
+#### Average distance
+
+```{python}
+ex_average_mi = ex["dist_mi"].mean()
+ex_average_min = ex_average_mi / WALK_SPEED_MPH * 60
+
+print(f"average d = {ex['dist_mi'].sum():,.3f} / {len(ex)} = {ex_average_mi:.3f} mi")
+print(f"time      = {ex_average_mi:.3f} mi / {WALK_SPEED_MPH:g} mph x 60 = {ex_average_min:.1f} min")
+```
+
+#### Weighted average
 
 ```{python}
 num = ex["d_x_b"].sum()
 den = ex["boardings"].sum()
-wtd_mi = num / den
+ex_weighted_mi = num / den
+ex_weighted_min = ex_weighted_mi / WALK_SPEED_MPH * 60
 
 print(f"sum(d x b)  = {num:,.2f}")
 print(f"sum(b)      = {den:,.2f}")
-print(f"weighted d  = {num:,.2f} / {den:,.2f} = {wtd_mi:.3f} mi")
-print(f"weighted t  = {wtd_mi:.3f} mi / {WALK_SPEED_MPH:g} mph x 60 = {wtd_mi / WALK_SPEED_MPH * 60:.1f} min")
-print()
-print(f"for comparison: nearest stop {ex['dist_mi'].min():.3f} mi, unweighted mean {ex['dist_mi'].mean():.3f} mi")
+print(f"weighted d  = {num:,.2f} / {den:,.2f} = {ex_weighted_mi:.3f} mi")
+print(f"time        = {ex_weighted_mi:.3f} mi / {WALK_SPEED_MPH:g} mph x 60 = {ex_weighted_min:.1f} min")
 ```
 
 The weighted distance sits closer to the busy stops than the plain mean does.
 
+#### Logsum
+
+```{python}
+sum_w = ex["b_x_expu"].sum()
+den = ex["boardings"].sum()
+ex_logsum = np.log(sum_w / den)
+ex_logsum_min = ex_logsum / WALK_COEF
+ex_logsum_mi = ex_logsum_min * WALK_SPEED_MPH / 60
+
+print(f"sum(b x exp(u)) = {sum_w:,.3f}")
+print(f"sum(b)          = {den:,.2f}")
+print(f"logsum          = ln({sum_w:,.3f} / {den:,.2f}) = {ex_logsum:.4f}")
+print(f"equiv. time     = {ex_logsum:.4f} / {WALK_COEF:g} = {ex_logsum_min:.1f} min")
+print(f"equiv. distance = {ex_logsum_min:.1f} min x {WALK_SPEED_MPH:g} mph / 60 = {ex_logsum_mi:.3f} mi")
+```
+
+The function `logsum_time_min()` used in the quality checks gives the same
+answer: `{python} f"{logsum_time_min(ex['dist_mi'], ex['boardings']):.1f}"` min.
+
+:::
+
 ## Step 7. The same calculation for every MAZ
 
-Step 6 was a group of rows reduced to a few numbers. Here is that operation
-applied to all MAZs at once with `groupby("MAZID")`.
+Step 6 was a group of rows reduced to a few numbers per method. Here is that
+operation applied to all MAZs at once with `groupby("maz_id")`.
 
 ### 7.1 Aggregate the pairs
 
 ```{python}
 pairs["d_x_b"] = pairs["dist_mi"] * pairs["boardings"]
+pairs["time_min"] = pairs["dist_mi"] / WALK_SPEED_MPH * 60
+pairs["pen_min"] = penalized_min(pairs["time_min"])
+pairs["b_x_expu"] = pairs["boardings"] * np.exp(WALK_COEF * pairs["pen_min"])
 
-agg = pairs.groupby("MAZID").agg(
+agg = pairs.groupby("maz_id").agg(
     n_stops=("stop_id", "size"),
     sum_boardings=("boardings", "sum"),
     sum_d_x_b=("d_x_b", "sum"),
-    nearest_stop_mi=("dist_mi", "min"),
-    mean_dist_mi=("dist_mi", "mean"),  # unweighted, for comparison
+    sum_b_x_expu=("b_x_expu", "sum"),
+    nearest_dist_mi=("dist_mi", "min"),
+    average_dist_mi=("dist_mi", "mean"),
 )
 agg.head()
 ```
 
-### 7.2 Divide, and convert to time
+### 7.2 Finish each method
+
+Each method ends as a distance (mi) and a time (min). The first three get time
+from distance; the logsum goes the other way, from its equivalent time to a
+distance.
 
 ```{python}
-agg["wtd_dist_mi"] = agg["sum_d_x_b"] / agg["sum_boardings"].where(agg["sum_boardings"] > 0)
-agg["wtd_time_min"] = agg["wtd_dist_mi"] / WALK_SPEED_MPH * 60
+den = agg["sum_boardings"].where(agg["sum_boardings"] > 0)  # NaN guards a divide by zero
+agg["weighted_dist_mi"] = agg["sum_d_x_b"] / den
+agg["logsum_time_min"] = np.log(agg["sum_b_x_expu"] / den) / WALK_COEF
+agg["logsum_dist_mi"] = agg["logsum_time_min"] * WALK_SPEED_MPH / 60
+
+for m in ["nearest", "average", "weighted"]:
+    agg[f"{m}_time_min"] = agg[f"{m}_dist_mi"] / WALK_SPEED_MPH * 60
+
+method_cols = [f"{m}_{u}" for m in METHODS for u in ("dist_mi", "time_min")]
 
 # the worked example from Step 6 must match its row here
-assert np.isclose(agg.loc[example_maz, "wtd_dist_mi"], wtd_mi)
-agg.loc[[example_maz], ["n_stops", "sum_boardings", "wtd_dist_mi", "wtd_time_min"]].round(3)
+ex_row = agg.loc[example_maz]
+assert np.isclose(ex_row["nearest_dist_mi"], ex_nearest_mi)
+assert np.isclose(ex_row["average_dist_mi"], ex_average_mi)
+assert np.isclose(ex_row["weighted_dist_mi"], ex_weighted_mi)
+assert np.isclose(ex_row["logsum_time_min"], ex_logsum_min)
+agg.loc[[example_maz], ["n_stops", "sum_boardings", *method_cols]].round(3)
 ```
 
 ### 7.3 Attach back to every MAZ
 
 A left join keeps MAZs with no stop within the cutoff (their `n_stops` becomes
-0, the rest stay empty).
+0, the rest stay empty). The geometry is held once, here; all four methods are
+columns of this one table.
 
 ```{python}
-result = maz[["MAZID", "TAZID", "geometry"]].merge(
-    agg.drop(columns="sum_d_x_b").reset_index(), on="MAZID", how="left", validate="1:1"
+result = maz[["maz_id", "TAZID", "geometry"]].merge(
+    agg[["n_stops", "sum_boardings", *method_cols]].reset_index(), on="maz_id", how="left", validate="1:1"
 )
 result["n_stops"] = result["n_stops"].fillna(0).astype(int)
 
@@ -369,16 +570,18 @@ result.drop(columns="geometry").describe()
 
 ```{python}
 has = result[result["n_stops"] > 0]
+cutoff_min = CUTOFF_MI * MIN_PER_MI  # the cutoff, as walk time
+n_over = (has["logsum_time_min"] > cutoff_min).sum()
 txt = {
     "n_maz": f"{len(result):,}",
     "n_has": f"{len(has):,}",
     "pct_has": f"{len(has) / len(result):.0%}",
     "n_none": f"{(result['n_stops'] == 0).sum():,}",
-    "med_wtd_mi": f"{has['wtd_dist_mi'].median():.2f}",
-    "med_wtd_min": f"{has['wtd_time_min'].median():.0f}",
-    "med_near_mi": f"{has['nearest_stop_mi'].median():.2f}",
-    "med_near_min": f"{has['nearest_stop_mi'].median() / WALK_SPEED_MPH * 60:.0f}",
     "med_n_stops": f"{has['n_stops'].median():.0f}",
+    "cutoff_min": f"{cutoff_min:.0f}",
+    "n_over": f"{n_over:,}",
+    **{f"med_{m}_min": f"{has[f'{m}_time_min'].median():.0f}" for m in METHODS},
+    **{f"med_{m}_mi": f"{has[f'{m}_dist_mi'].median():.2f}" for m in METHODS},
 }
 ```
 
@@ -388,60 +591,61 @@ txt = {
   (`{python} txt["pct_has"]`)** have at least one stop within
   `{python} f"{CUTOFF_MI:g}"` miles; the other `{python} txt["n_none"]` have no
   result.
-- Among those MAZs, the median **boarding-weighted walk distance is
-  `{python} txt["med_wtd_mi"]` mi**, about **`{python} txt["med_wtd_min"]`
-  minutes** at `{python} f"{WALK_SPEED_MPH:g}"` mph.
-- The median distance to the **nearest** stop is much shorter,
-  `{python} txt["med_near_mi"]` mi (about `{python} txt["med_near_min"]` min).
-  The weighted average counts every stop within the cutoff, and a typical MAZ
-  has `{python} txt["med_n_stops"]` of them, most of them well beyond the
-  nearest. The cutoff therefore has a large effect on the weighted result.
-- Per-MAZ results are available as a CSV in [Downloads](#downloads).
+- Median walk time among those MAZs, by method:
+  **nearest `{python} txt["med_nearest_min"]` min**
+  (`{python} txt["med_nearest_mi"]` mi),
+  **average `{python} txt["med_average_min"]` min**
+  (`{python} txt["med_average_mi"]` mi),
+  **weighted `{python} txt["med_weighted_min"]` min**
+  (`{python} txt["med_weighted_mi"]` mi) and
+  **logsum `{python} txt["med_logsum_min"]` min**
+  (`{python} txt["med_logsum_mi"]` mi), at `{python} f"{WALK_SPEED_MPH:g}"` mph.
+- The nearest stop is much closer than the others because the other three count
+  every stop within the cutoff (a typical MAZ has
+  `{python} txt["med_n_stops"]` of them), most well beyond the nearest. The
+  cutoff therefore has a large effect on them.
+- The logsum is an *equivalent* time in which each minute beyond
+  `{python} f"{WALK_THRESHOLD_MIN:g}"` min counts
+  `{python} f"{WALK_PENALTY_MULT:g}"` times, so it can exceed the cutoff's
+  walk time (`{python} txt["cutoff_min"]` min). That happens for
+  `{python} txt["n_over"]` MAZs; their derived distance is above the cutoff too.
+- Per-MAZ results are available as one CSV per method in
+  [Downloads](#downloads).
 
 ```{python}
 #| tbl-cap: "Walk access for MAZs with at least one stop within the cutoff"
-measures = {
-    "nearest_stop_mi": "Nearest stop (mi)",
-    "mean_dist_mi": "Unweighted mean distance (mi)",
-    "wtd_dist_mi": "Boarding-weighted distance (mi)",
-    "wtd_time_min": "Boarding-weighted walk time (min)",
-    "n_stops": "Stops within cutoff",
-    "sum_boardings": "Walk boardings at those stops",
-}
-(
-    has[list(measures)]
-    .describe(percentiles=[0.1, 0.25, 0.5, 0.75, 0.9])
-    .T.drop(columns="count")
-    .rename(index=measures, columns={"50%": "median"})
-    .style.format("{:,.2f}")
+stat_cols = {"10%": "p10", "50%": "median", "90%": "p90", "max": "max"}
+summary = pd.concat(
+    {
+        METHODS[m]: has[[f"{m}_dist_mi", f"{m}_time_min"]]
+        .set_axis(["Distance (mi)", "Time (min)"], axis=1)
+        .describe(percentiles=[0.1, 0.5, 0.9])
+        .loc[list(stat_cols)]
+        .rename(index=stat_cols)
+        .T
+        for m in METHODS
+    }
 )
+summary.style.format("{:,.2f}")
 ```
 
 ### 8.2 Maps by county
 
-One map per county, north to south, all on the same color scale. Each map
-shows the county's boundary within the model area (its TAZs merged), which is
-the full county everywhere except Box Elder. MAZs outside the county are
-faded, and grey MAZs have no stop within the cutoff. The legend reads in both
-units: walk time is distance / `{python} f"{WALK_SPEED_MPH:g}"` mph, so each
-tick is both a distance (left) and a time (right).
+One map per county, north to south. Each map shows the county's boundary within
+the model area (its TAZs merged), which is the full county everywhere except Box
+Elder. MAZs outside the county are faded, and grey MAZs have no stop within the
+cutoff. All methods share one color scale, from 0 to the cutoff's walk time, so
+the tabs can be compared directly; a value above the scale (possible for the
+logsum) takes the darkest color. The legend reads in both units: walk time is
+distance / `{python} f"{WALK_SPEED_MPH:g}"` mph, so each tick is both a distance
+(left) and a time (right).
 
 Click any map to enlarge it, then use the arrows to step through the counties.
 
 ```{python}
-#| label: fig-county-maps
-#| fig-cap: "Boarding-weighted walk distance and time by MAZ, by county (north to south)."
-#| fig-subcap:
-#|   - "Box Elder"
-#|   - "Weber"
-#|   - "Davis"
-#|   - "Salt Lake"
-#|   - "Utah"
-#| layout-ncol: 3
 TEXT_PRIMARY, TEXT_MUTED, NO_DATA = "#151515", "#7f7a76", "#e3e1df"
 CMAP = "Blues"
-MIN_PER_MI = 60 / WALK_SPEED_MPH
-norm = plt.Normalize(0, CUTOFF_MI * MIN_PER_MI)  # 0 to the cutoff's walk time
+norm = plt.Normalize(0, cutoff_min)  # 0 to the cutoff's walk time
 mi_ticks = np.arange(0, CUTOFF_MI + 1e-9, 0.5)
 # Every county map has the same size: a fixed map box plus a legend column.
 # Each county's view is widened or heightened to fill the box.
@@ -449,7 +653,6 @@ MAP_W, MAP_H, LEG_W = 7.5, 6.0, 1.5  # in
 PAD = 1000  # m around the county
 
 COUNTY_ORDER = ["BOX ELDER", "WEBER", "DAVIS", "SALT LAKE", "UTAH"]  # north to south
-PREVIEW_COUNTY = "SALT LAKE"  # saved to output/ as the site preview image
 
 result["county"] = result["TAZID"].map(taz.set_index("TAZID")["CO_NAME"])
 has = result[result["n_stops"] > 0]
@@ -460,62 +663,131 @@ counties["geometry"] = counties.geometry.apply(
     lambda g: shapely.MultiPolygon([shapely.Polygon(p.exterior) for p in getattr(g, "geoms", [g])])
 )
 
-for co_name in COUNTY_ORDER:
-    county = counties.loc[[co_name]]
-    x0, y0, x1, y1 = county.total_bounds + np.array([-PAD, -PAD, PAD, PAD])
-    # Grow the shorter side so the view has the map box's shape
-    cx, cy, dx, dy = (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0
-    dx, dy = max(dx, dy * MAP_W / MAP_H), max(dy, dx * MAP_H / MAP_W)
-    x0, x1, y0, y1 = cx - dx / 2, cx + dx / 2, cy - dy / 2, cy + dy / 2
-    outside = gpd.GeoDataFrame(geometry=[box(x0, y0, x1, y1)], crs=CRS).overlay(county, how="difference")
 
-    fig_w = MAP_W + LEG_W
-    fig = plt.figure(figsize=(fig_w, MAP_H))
-    ax = fig.add_axes([0, 0, MAP_W / fig_w, 1])
-    no_stop.plot(ax=ax, color=NO_DATA, linewidth=0)
-    has.plot(ax=ax, column="wtd_time_min", cmap=CMAP, norm=norm, linewidth=0)
-    outside.plot(ax=ax, color="white", alpha=0.65, linewidth=0)
-    county.boundary.plot(ax=ax, color=TEXT_PRIMARY, linewidth=0.8)
-    ax.set_xlim(x0, x1)
-    ax.set_ylim(y0, y1)
-    ax.set_axis_off()
+def plot_county_maps(method):
+    """One map per county for `method`, all on the shared color scale."""
+    col = f"{method}_time_min"
+    for co_name in COUNTY_ORDER:
+        county = counties.loc[[co_name]]
+        x0, y0, x1, y1 = county.total_bounds + np.array([-PAD, -PAD, PAD, PAD])
+        # Grow the shorter side so the view has the map box's shape
+        cx, cy, dx, dy = (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0
+        dx, dy = max(dx, dy * MAP_W / MAP_H), max(dy, dx * MAP_H / MAP_W)
+        x0, x1, y0, y1 = cx - dx / 2, cx + dx / 2, cy - dy / 2, cy + dy / 2
+        outside = gpd.GeoDataFrame(geometry=[box(x0, y0, x1, y1)], crs=CRS).overlay(county, how="difference")
 
-    # Legend: walk time (min) on the right, the same ticks as distance (mi) on the left
-    cax = fig.add_axes([(MAP_W + 0.6) / fig_w, 0.25, 0.16 / fig_w, 0.45])
-    cb = fig.colorbar(plt.cm.ScalarMappable(norm=norm, cmap=CMAP), cax=cax)
-    cb.outline.set_visible(False)
-    cb.set_ticks(mi_ticks * MIN_PER_MI)
-    cb.ax.yaxis.set_major_formatter(lambda v, _: f"{v:g} min")
-    cb.ax.tick_params(colors=TEXT_MUTED, labelsize=9)
-    left = cax.secondary_yaxis("left", functions=(lambda m: m / MIN_PER_MI, lambda d: d * MIN_PER_MI))
-    left.set_yticks(mi_ticks)
-    left.yaxis.set_major_formatter(lambda v, _: f"{v:g} mi")
-    left.tick_params(colors=TEXT_MUTED, labelsize=9)
-    left.spines["left"].set_visible(False)
-    cax.set_title("Weighted walk\ndistance / time", color=TEXT_PRIMARY, fontsize=9, pad=8)
+        fig_w = MAP_W + LEG_W
+        fig = plt.figure(figsize=(fig_w, MAP_H))
+        ax = fig.add_axes([0, 0, MAP_W / fig_w, 1])
+        no_stop.plot(ax=ax, color=NO_DATA, linewidth=0)
+        has.plot(ax=ax, column=col, cmap=CMAP, norm=norm, linewidth=0)
+        outside.plot(ax=ax, color="white", alpha=0.65, linewidth=0)
+        county.boundary.plot(ax=ax, color=TEXT_PRIMARY, linewidth=0.8)
+        ax.set_xlim(x0, x1)
+        ax.set_ylim(y0, y1)
+        ax.set_axis_off()
 
-    if co_name == PREVIEW_COUNTY:
-        PATHS["out"].mkdir(parents=True, exist_ok=True)
-        fig.savefig(PATHS["out"] / "maz_walk_time_map_salt_lake.png", dpi=200)
-    plt.show()
+        # Legend: walk time (min) on the right, the same ticks as distance (mi) on the left
+        cax = fig.add_axes([(MAP_W + 0.6) / fig_w, 0.25, 0.16 / fig_w, 0.45])
+        cb = fig.colorbar(plt.cm.ScalarMappable(norm=norm, cmap=CMAP), cax=cax, extend="max")
+        cb.outline.set_visible(False)
+        cb.set_ticks(mi_ticks * MIN_PER_MI)
+        cb.ax.yaxis.set_major_formatter(lambda v, _: f"{v:g} min")
+        cb.ax.tick_params(colors=TEXT_MUTED, labelsize=9)
+        left = cax.secondary_yaxis("left", functions=(lambda m: m / MIN_PER_MI, lambda d: d * MIN_PER_MI))
+        left.set_yticks(mi_ticks)
+        left.yaxis.set_major_formatter(lambda v, _: f"{v:g} mi")
+        left.tick_params(colors=TEXT_MUTED, labelsize=9)
+        left.spines["left"].set_visible(False)
+        cax.set_title(f"{METHODS[method]}\ndistance / time", color=TEXT_PRIMARY, fontsize=9, pad=8)
+
+        if method == PREVIEW_METHOD and co_name == PREVIEW_COUNTY:
+            PATHS["out"].mkdir(parents=True, exist_ok=True)
+            fig.savefig(PATHS["out"] / "maz_walk_time_map_salt_lake.png", dpi=200)
+        plt.show()
 ```
 
+::: {.panel-tabset}
+
+#### Nearest stop
+
+```{python}
+#| label: fig-maps-nearest
+#| fig-cap: "Nearest-stop walk distance and time by MAZ, by county (north to south)."
+#| fig-subcap:
+#|   - "Box Elder"
+#|   - "Weber"
+#|   - "Davis"
+#|   - "Salt Lake"
+#|   - "Utah"
+#| layout-ncol: 3
+plot_county_maps("nearest")
+```
+
+#### Average distance
+
+```{python}
+#| label: fig-maps-average
+#| fig-cap: "Average walk distance and time by MAZ, by county (north to south)."
+#| fig-subcap:
+#|   - "Box Elder"
+#|   - "Weber"
+#|   - "Davis"
+#|   - "Salt Lake"
+#|   - "Utah"
+#| layout-ncol: 3
+plot_county_maps("average")
+```
+
+#### Weighted average
+
+```{python}
+#| label: fig-maps-weighted
+#| fig-cap: "Boarding-weighted walk distance and time by MAZ, by county (north to south)."
+#| fig-subcap:
+#|   - "Box Elder"
+#|   - "Weber"
+#|   - "Davis"
+#|   - "Salt Lake"
+#|   - "Utah"
+#| layout-ncol: 3
+plot_county_maps("weighted")
+```
+
+#### Logsum
+
+```{python}
+#| label: fig-maps-logsum
+#| fig-cap: "Logsum equivalent walk distance and time by MAZ, by county (north to south)."
+#| fig-subcap:
+#|   - "Box Elder"
+#|   - "Weber"
+#|   - "Davis"
+#|   - "Salt Lake"
+#|   - "Utah"
+#| layout-ncol: 3
+plot_county_maps("logsum")
+```
+
+:::
+
 Interactive map for local exploration only (`eval: false`, not rendered on the
-site). Run the cell in an interactive session to open it.
+site). Run the cell in an interactive session to open it; change `col` to look
+at another method.
 
 ```{python}
 #| eval: false
+col = "logsum"
 m = result.explore(
-    column="wtd_time_min",
+    column=f"{col}_time_min",
     cmap="Blues",
     scheme="quantiles",
     k=7,
     tiles="CartoDB positron",
     missing_kwds={"color": "lightgrey", "label": f"No stop within {CUTOFF_MI:g} mi"},
     style_kwds={"weight": 0.2, "color": "white", "fillOpacity": 0.7},
-    tooltip=["MAZID", "TAZID", "n_stops", "sum_boardings", "nearest_stop_mi",
-             "wtd_dist_mi", "wtd_time_min"],
-    legend_kwds={"caption": "Boarding-weighted walk time (min)"},
+    tooltip=["maz_id", "TAZID", "n_stops", "sum_boardings", *method_cols],
+    legend_kwds={"caption": f"{METHODS[col]} walk time (min)"},
     name="MAZ walk time",
 )
 stops_b.explore(
@@ -532,45 +804,44 @@ m
 
 ### 8.3 Distribution
 
-Three distance measures for the same MAZs, on the same scale. Walk time is
-weighted distance x `{python} f"{60 / WALK_SPEED_MPH:g}"` min/mi, so it has the
-same shape as the bottom panel. Hover a bar for its range and MAZ count.
+The four distance measures for the same MAZs, on the same scale. Walk time is
+distance x `{python} f"{60 / WALK_SPEED_MPH:g}"` min/mi, so it has the same
+shape. Hover a bar for its range and MAZ count.
 
 ```{python}
-dist_panels = {
-    "nearest_stop_mi": "Nearest stop",
-    "mean_dist_mi": "Unweighted mean of stops within cutoff",
-    "wtd_dist_mi": "Boarding-weighted mean of stops within cutoff",
-}
+BIN = 0.05  # histogram bin width, mi
+dist_panels = {f"{m}_dist_mi": name for m, name in METHODS.items()}
 dist_long = (
-    has[["MAZID", *dist_panels]]
-    .melt(id_vars="MAZID", var_name="measure", value_name="dist_mi")
+    has[["maz_id", *dist_panels]]
+    .melt(id_vars="maz_id", var_name="measure", value_name="dist_mi")
     .assign(measure=lambda d: d["measure"].map(dist_panels), dist_mi=lambda d: d["dist_mi"].round(4))
 )
-ojs_define(dist_long=dist_long, dist_order=list(dist_panels.values()), cutoff_mi=CUTOFF_MI)
+# axis runs to the largest value (the logsum can exceed the cutoff), in whole bins
+x_max = float(np.ceil(dist_long["dist_mi"].max() / BIN) * BIN)
+ojs_define(dist_long=dist_long, dist_order=list(dist_panels.values()), x_max=x_max, bin_mi=BIN)
 ```
 
 ```{ojs}
 //| echo: false
-//| fig-cap: "Distribution of MAZ distance to transit, three ways. Dashed line = median."
+//| fig-cap: "Distribution of MAZ distance to transit, four ways. Dashed line = median."
 {
   const data = transpose(dist_long)
-  const BIN = 0.05
-  const thresholds = d3.range(0, cutoff_mi + BIN / 2, BIN)
+  const BIN = bin_mi
+  const thresholds = d3.range(0, x_max + BIN / 2, BIN)
   const INK = "#151515", MUTED = "#7f7a76", FILL = "#3762ad"  // brand text / gray / blue
 
   const groups = d3.group(data, (d) => d.measure)
   const medians = dist_order.map((m) => ({measure: m, median: d3.median(groups.get(m), (d) => d.dist_mi)}))
   // Headroom above the tallest bar for the panel title and median label
   const ymax = d3.max(dist_order, (m) =>
-    d3.max(d3.bin().domain([0, cutoff_mi]).thresholds(thresholds)(groups.get(m).map((d) => d.dist_mi)), (b) => b.length))
+    d3.max(d3.bin().domain([0, x_max]).thresholds(thresholds)(groups.get(m).map((d) => d.dist_mi)), (b) => b.length))
 
   return Plot.plot({
     width,
-    height: 560,
+    height: 720,
     marginLeft: 50,
     style: {fontFamily: "Poppins, sans-serif", fontSize: "12px", color: MUTED},
-    x: {domain: [0, cutoff_mi], label: "Distance (mi)", labelAnchor: "center", labelArrow: "none"},
+    x: {domain: [0, x_max], label: "Distance (mi)", labelAnchor: "center", labelArrow: "none"},
     y: {domain: [0, ymax * 1.3], label: "MAZs", labelArrow: "none", grid: true, ticks: 4},
     fy: {domain: dist_order, axis: null, padding: 0.18},
     marks: [
@@ -592,39 +863,60 @@ ojs_define(dist_long=dist_long, dist_order=list(dist_panels.values()), cutoff_mi
 
 ## Step 9. Quality checks
 
-The main check recomputes every MAZ's result **by brute force**: the full
-MAZ x stop distance matrix (in chunks, to limit memory), filtered to the
-cutoff, then weighted. It must match the KD-tree result exactly, both the stop
-count and the weighted distance, for every MAZ.
+The main check recomputes every MAZ's result for **all four methods by brute
+force**: the full MAZ x stop distance matrix (in chunks, to limit memory),
+filtered to the cutoff, then reduced. It must match the KD-tree result exactly,
+both the stop count and each method's distance, for every MAZ.
 
 ```{python}
 CHUNK = 1000
 b = stops_b["boardings"].to_numpy()
+bf = {k: np.full(len(maz_xy), np.nan) for k in METHODS}
 bf_n = np.empty(len(maz_xy), dtype=int)
-bf_wtd = np.empty(len(maz_xy))
 for start in range(0, len(maz_xy), CHUNK):
-    chunk = maz_xy[start : start + CHUNK]
-    d = np.sqrt(((chunk[:, None, :] - stop_xy[None, :, :]) ** 2).sum(axis=2)) / M_PER_MI
+    sl = slice(start, start + CHUNK)
+    d = np.sqrt(((maz_xy[sl, None, :] - stop_xy[None, :, :]) ** 2).sum(axis=2)) / M_PER_MI
     within = d <= CUTOFF_MI
     den = within @ b
-    bf_n[start : start + CHUNK] = within.sum(axis=1)
+    ok = den > 0
+    bf_n[sl] = within.sum(axis=1)
     with np.errstate(invalid="ignore", divide="ignore"):
-        bf_wtd[start : start + CHUNK] = np.where(den > 0, (d * within) @ b / den, np.nan)
+        bf["nearest"][sl] = np.where(bf_n[sl] > 0, np.where(within, d, np.inf).min(axis=1), np.nan)
+        bf["average"][sl] = np.where(bf_n[sl] > 0, (d * within).sum(axis=1) / bf_n[sl], np.nan)
+        bf["weighted"][sl] = np.where(ok, (d * within) @ b / den, np.nan)
+        w = np.exp(WALK_COEF * penalized_min(d / WALK_SPEED_MPH * 60)) * within
+        bf["logsum"][sl] = np.where(ok, np.log((w @ b) / den) / WALK_COEF * WALK_SPEED_MPH / 60, np.nan)
 
-bf = pd.DataFrame({"MAZID": maz_pts["MAZID"].to_numpy(), "bf_n": bf_n, "bf_wtd": bf_wtd})
-chk = result[["MAZID", "n_stops", "wtd_dist_mi", "nearest_stop_mi"]].merge(bf, on="MAZID", validate="1:1")
+bf_df = pd.DataFrame({"maz_id": maz_pts["maz_id"].to_numpy(), "bf_n": bf_n,
+                      **{f"bf_{m}": v for m, v in bf.items()}})
+chk = result.drop(columns="geometry").merge(bf_df, on="maz_id", validate="1:1")
 ```
 
 ```{python}
 #| tbl-cap: "Quality checks"
 board_walk_file = boardings.loc[boardings["AccessMode"] == "walk", "Board"].sum()
-lo_ok = (has["wtd_dist_mi"] >= has["nearest_stop_mi"] - 1e-9).all()
-hi_ok = (has["wtd_dist_mi"] <= CUTOFF_MI + 1e-9).all()
 stops_used = pairs["stop_id"].nunique()
+
+# Logsum bounds. By Jensen's inequality the logsum time lies between the
+# penalized time of the nearest stop and the boarding-weighted mean penalized time.
+wtd_pen = pairs.assign(bp=pairs["boardings"] * pairs["pen_min"]).groupby("maz_id")[["bp", "boardings"]].sum()
+wtd_pen = (wtd_pen["bp"] / wtd_pen["boardings"]).rename("wtd_pen_min")
+hb = has.merge(wtd_pen, left_on="maz_id", right_index=True, validate="1:1")
+tol = 1e-9
+ls_lo = (hb["logsum_time_min"] >= penalized_min(hb["nearest_time_min"]) - tol).all()
+ls_hi = (hb["logsum_time_min"] <= hb["wtd_pen_min"] + tol).all()
+
+# One stop: the logsum is just that stop's penalized walk time
+one = has[has["n_stops"] == 1]
+one_ok = np.allclose(one["logsum_time_min"], penalized_min(one["nearest_time_min"]))
+
+# The workbook example (5 stops, its own 3.5 mph and coefficients) reproduces its logsum minutes
+WB_D, WB_B, WB_EXPECTED = [0.1, 0.25, 0.5, 0.75, 1.5], [10, 50, 100, 75, 20], 9.435667592
+wb_got = logsum_time_min(WB_D, WB_B, speed=3.5, coef=-0.025 * 2.5, thr=15, pen=2)
 
 checks = pd.DataFrame(
     [
-        ("MAZID is unique", result["MAZID"].is_unique, f"{len(result):,} MAZs"),
+        ("maz_id is unique", result["maz_id"].is_unique, f"{len(result):,} MAZs"),
         ("Every representative point lies inside its MAZ",
          maz_pts.geometry.within(maz.geometry).all(), ""),
         ("Every stop node found in the network", not missing,
@@ -635,11 +927,22 @@ checks = pd.DataFrame(
         ("Brute force: same stop count for every MAZ",
          (chk["n_stops"] == chk["bf_n"]).all(),
          f"{(chk['n_stops'] != chk['bf_n']).sum():,} mismatches"),
-        ("Brute force: same weighted distance for every MAZ",
-         np.allclose(chk["wtd_dist_mi"], chk["bf_wtd"], rtol=0, atol=1e-9, equal_nan=True),
-         f"max abs diff {np.nanmax(np.abs(chk['wtd_dist_mi'] - chk['bf_wtd'])):.1e} mi"),
-        ("Nearest stop <= weighted distance <= cutoff", lo_ok and hi_ok,
+        *[
+            (f"Brute force: same '{name}' distance for every MAZ",
+             np.allclose(chk[f"{m}_dist_mi"], chk[f"bf_{m}"], rtol=0, atol=1e-9, equal_nan=True),
+             f"max abs diff {np.nanmax(np.abs(chk[f'{m}_dist_mi'] - chk[f'bf_{m}'])):.1e} mi")
+            for m, name in METHODS.items()
+        ],
+        ("Nearest <= average, and every distance within the cutoff (not the logsum)",
+         (has["nearest_dist_mi"] <= has["average_dist_mi"] + tol).all()
+         and (has["nearest_dist_mi"] <= has["weighted_dist_mi"] + tol).all()
+         and (has[["average_dist_mi", "weighted_dist_mi"]].max().max() <= CUTOFF_MI + tol),
          f"{len(has):,} MAZs with stops"),
+        ("Logsum time >= penalized time of the nearest stop", ls_lo, ""),
+        ("Logsum time <= boarding-weighted penalized time", ls_hi, ""),
+        ("One-stop MAZs: logsum = that stop's penalized time", one_ok, f"{len(one):,} MAZs"),
+        ("Workbook example reproduced (3.5 mph, its coefficients)",
+         np.isclose(wb_got, WB_EXPECTED, atol=1e-6), f"{wb_got:.4f} vs {WB_EXPECTED:.4f} min"),
         ("MAZs with stops all have walk boardings > 0",
          (has["sum_boardings"] > 0).all(), ""),
     ],
@@ -652,8 +955,8 @@ checks.style.hide(axis="index")
 For information (not pass/fail):
 
 - **MAZs with no stop within the cutoff: `{python} txt["n_none"]`.** They are
-  the grey MAZs on the map, mostly rural and outlying areas. Their distance
-  and time are empty (`NaN`) in the analysis and -99 in the CSV.
+  the grey MAZs on the maps, mostly rural and outlying areas. Their distance
+  and time are empty (`NaN`) in the analysis and -99 in the CSVs.
 - **Stops with no MAZ within the cutoff:
   `{python} f"{len(stops_b) - stops_used:,}"` of
   `{python} f"{len(stops_b):,}"`.** A stop counted here lies outside the
@@ -661,42 +964,60 @@ For information (not pass/fail):
 
 ## Step 10. Downloads {#downloads}
 
-One row per MAZ, all `{python} f"{len(result):,}"` MAZs. Distances are in miles and time in minutes,
-rounded to 4 decimals. MAZs with no stop within the cutoff have `n_stops = 0`
-and **-99** in every distance, boarding and time field (a placeholder, not a
-real value: filter on `n_stops > 0` before averaging).
+One CSV per methodology, each with one row per MAZ (all
+`{python} f"{len(result):,}"` MAZs) and the same three columns. Distances are in
+miles and time in minutes, rounded to 4 decimals. MAZs with no stop within the
+cutoff have **-99** in both fields (a placeholder, not a real value: filter out
+`-99` before averaging).
 
 | Column | Meaning |
 |---|---|
-| `MAZID`, `TAZID` | MAZ and its TAZ |
-| `n_stops` | Stops (daily walk boardings > 0) within the cutoff |
-| `sum_boardings` | Daily walk-access boardings at those stops |
-| `nearest_stop_mi` | Distance to the nearest stop |
-| `mean_dist_mi` | Unweighted mean distance to stops within the cutoff |
-| `wtd_dist_mi` | Boarding-weighted mean distance to stops within the cutoff |
-| `wtd_time_min` | `wtd_dist_mi` as walk time at the TDM walk speed |
+| `maz_id` | MAZ ID |
+| `time_wtransit_acc` | Walk time to transit under that methodology (min) |
+| `dist_wtransit_acc` | Walk distance to transit under that methodology (mi) |
+
+A fifth file, `maz_transit_walk_access_details.csv`, carries each MAZ's `TAZID`,
+`n_stops` (stops within the cutoff) and `sum_boardings` (daily walk boardings at
+those stops) for context and filtering.
 
 ```{python}
 #| code-summary: "Export CSV data"
-out_cols = ["MAZID", "TAZID", "n_stops", "sum_boardings", "nearest_stop_mi",
-            "mean_dist_mi", "wtd_dist_mi", "wtd_time_min"]
-out_csv = PATHS["out"] / "maz_transit_walk_access.csv"
-out_csv.parent.mkdir(parents=True, exist_ok=True)
-# -99 marks "no stop within the cutoff" in the file only; `result` keeps NaN for the maps and stats
-NA_FILL = -99
-result[out_cols].sort_values("MAZID").round(4).fillna(NA_FILL).to_csv(out_csv, index=False)
-print(f"Saved {len(result):,} rows -> {out_csv}")
+PATHS["out"].mkdir(parents=True, exist_ok=True)
+NA_FILL = -99  # "no stop within the cutoff" in the files only; `result` keeps NaN for the maps and stats
+
+
+def write_csv(df, name):
+    path = PATHS["out"] / name
+    df.sort_values("maz_id").round(4).fillna(NA_FILL).to_csv(path, index=False)
+    print(f"Saved {len(df):,} rows -> {path}")
+
+
+for m in METHODS:
+    write_csv(
+        result[["maz_id", f"{m}_time_min", f"{m}_dist_mi"]].rename(
+            columns={f"{m}_time_min": "time_wtransit_acc", f"{m}_dist_mi": "dist_wtransit_acc"}
+        ),
+        f"maz_transit_walk_access_{m}.csv",
+    )
+write_csv(result[["maz_id", "TAZID", "n_stops", "sum_boardings"]], "maz_transit_walk_access_details.csv")
 ```
 
-- [`maz_transit_walk_access.csv`](output/maz_transit_walk_access.csv) -- the
-  per-MAZ results described above.
+| Method | File | Contents |
+|---|---|---|
+| Nearest stop | [`maz_transit_walk_access_nearest.csv`](output/maz_transit_walk_access_nearest.csv) | Distance and time to the closest stop |
+| Average distance | [`maz_transit_walk_access_average.csv`](output/maz_transit_walk_access_average.csv) | Unweighted mean distance and time to all stops within the cutoff |
+| Weighted average | [`maz_transit_walk_access_weighted.csv`](output/maz_transit_walk_access_weighted.csv) | Boarding-weighted mean distance and time to all stops within the cutoff |
+| Logsum | [`maz_transit_walk_access_logsum.csv`](output/maz_transit_walk_access_logsum.csv) | Logsum equivalent walk time and the distance it implies at the walk speed; can exceed the cutoff (see Step 8.1) |
+| Details | [`maz_transit_walk_access_details.csv`](output/maz_transit_walk_access_details.csv) | `maz_id`, `TAZID`, `n_stops`, `sum_boardings` |
 
 ## Data sources
 
 | Dataset | Source | Notes |
 |---|---|---|
-| MAZs | WFRC `WasatchFrontMAZ` REST service | `{python} f"{len(maz):,}"` MAZs, EPSG:26912 |
+| MAZs | WFRC `WasatchFrontMAZ` REST service | `{python} f"{len(maz):,}"` MAZs, EPSG:26912, ID field `maz_id` |
 | TAZs | WFRC `WasatchFrontTAZ` REST service | County (`CO_NAME`) for the county maps |
 | Stop boardings | TDM v10.0-beta.2, base year 2023: `transit_brding_summary_node.csv` | Daily walk-access boardings per node |
 | Stop locations | TDM v1000 master network nodes, `WFv1000_MasterNet_20261125_Node.shp` | Joined to boardings on `N` |
-| Walk speed | TDM `GeneralParameters.block` (`walkspeed`) | 2.5 mph |
+| Walk speed | TDM `GeneralParameters.block` (`walkspeed`) | `{python} f"{WALK_SPEED_MPH:g}"` mph |
+| Logsum method | *Example Logsum Walk Access to Transit Calculation.xlsx* | As received from David Ory by email, Dec 9, 2026 (workbook not kept in the repo). Defines the calculation; its own values (3.5 mph, 15-min threshold) are not used here |
+| Logsum coefficients | TDM `1_Inputs/0_GlobalData/4_ModeChoice/coeffs/MC_Coefficients_{HBW,HBO,HBC,NHB}.txt` | Simple average over the four purposes (in-vehicle -0.045, -0.035, -0.025, -0.040 give -0.03625; walk 2x and 1.5x of that). Checked in the TDM repo on 2026-12-15 |
