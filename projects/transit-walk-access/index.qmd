@@ -59,11 +59,6 @@ WALK_COEF_MULT = 2.0  # first-mile walk coefficient = this x IVT_COEF (mean -0.0
 WALK_THRESHOLD_MI = 1.0  # walk beyond this distance is penalized further (TDM: 1 mile)
 WALK_PENALTY_MULT = 1.5  # beyond-threshold coefficient = this x first-mile coefficient (mean -0.10875)
 
-# Presentation
-EXAMPLE_N_STOPS = 8  # worked example uses the MAZ whose stop count is closest to this
-PREVIEW_METHOD = "weighted"  # method + county saved as the site preview image
-PREVIEW_COUNTY = "SALT LAKE"
-
 # ---- Fixed / derived -------------------------------------------------------
 CRS = "EPSG:26912"  # UTM 12N, metres -- all distances measured here
 M_PER_MI = 1609.344
@@ -413,7 +408,7 @@ pairs.sort_values(["maz_id", "dist_mi"]).head(8)
 ## Step 6. Worked example: one MAZ {#step-6}
 Before doing all MAZs at once, here is the full calculation for a single MAZ,
 so each number in each formula can be seen. We pick the MAZ whose stop count is
-closest to `{python} EXAMPLE_N_STOPS`.
+closest to 8.
 
 ### 6.1 Its stops
 
@@ -423,7 +418,7 @@ logsum.
 
 ```{python}
 stops_per_maz = pairs.groupby("maz_id").size()
-example_maz = (stops_per_maz - EXAMPLE_N_STOPS).abs().idxmin()
+example_maz = (stops_per_maz - 8).abs().idxmin()  # the MAZ with about 8 stops: a short, readable table
 
 ex = pairs.query("maz_id == @example_maz").sort_values("dist_mi").reset_index(drop=True)
 ex["d_x_b"] = ex["dist_mi"] * ex["boardings"]  # distance x boardings (weighted numerator)
@@ -695,7 +690,7 @@ def plot_county_maps(method):
         left.spines["left"].set_visible(False)
         cax.set_title(f"{METHODS[method]}\ndistance / time", color=TEXT_PRIMARY, fontsize=9, pad=8)
 
-        if method == PREVIEW_METHOD and co_name == PREVIEW_COUNTY:
+        if method == "weighted" and co_name == "SALT LAKE":  # saved as the site preview image
             PATHS["out"].mkdir(parents=True, exist_ok=True)
             fig.savefig(PATHS["out"] / "maz_walk_time_map_salt_lake.png", dpi=200)
         plt.show()
