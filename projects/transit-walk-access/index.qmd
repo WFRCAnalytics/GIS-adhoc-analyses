@@ -43,15 +43,19 @@ re-render: the calculations, the text, the maps and the CSVs all follow.
 
 ```{python}
 # ---- Adjustable parameters -------------------------------------------------
+import numpy as np
+
 CUTOFF_MI = 2.0  # stops farther than this from a MAZ point are ignored
 WALK_SPEED_MPH = 2.5  # TDM default: GeneralParameters.block `walkspeed`
 
-# Logsum walk-time utility, TDM mode choice values (MC_Coefficients_HBC.txt):
-#   ivt_coef = -0.025; walk_coef_1 = -0.05 (first mile); walk_coef_gt_1 = -0.075 (beyond 1 mi)
-IVT_COEF = -0.025  # in-vehicle time coefficient, utility per minute
-WALK_COEF_MULT = 2.0  # first-mile walk coefficient = this x IVT_COEF (-0.05)
+# Logsum walk-time utility: simple average of the four TDM purposes' mode choice
+# coefficients (MC_Coefficients_HBW/HBO/HBC/NHB.txt). In every file the first-mile
+# walk coefficient is 2 x ivt_coef and the beyond-one-mile coefficient is 1.5 x that.
+#   ivt_coef: HBW -0.045, HBO -0.035, HBC -0.025, NHB -0.040  ->  mean -0.03625
+IVT_COEF = np.mean([-0.045, -0.035, -0.025, -0.040])  # in-vehicle time coefficient, utility per minute
+WALK_COEF_MULT = 2.0  # first-mile walk coefficient = this x IVT_COEF (mean -0.0725)
 WALK_THRESHOLD_MI = 1.0  # walk beyond this distance is penalized further (TDM: 1 mile)
-WALK_PENALTY_MULT = 1.5  # beyond-threshold coefficient = this x first-mile coefficient (-0.075)
+WALK_PENALTY_MULT = 1.5  # beyond-threshold coefficient = this x first-mile coefficient (mean -0.10875)
 
 # Presentation
 EXAMPLE_N_STOPS = 8  # worked example uses the MAZ whose stop count is closest to this
@@ -137,8 +141,10 @@ where $\beta_{walk}$ = `{python} f"{IVT_COEF:g}"` x
 `{python} f"{WALK_COEF_MULT:g}"` = `{python} f"{WALK_COEF:g}"` per minute,
 $T$ = `{python} f"{WALK_THRESHOLD_MIN:g}"` min and $P$ =
 `{python} f"{WALK_PENALTY_MULT:g}"`. The coefficients are the TDM mode choice
-values (`MC_Coefficients_HBC.txt`: in-vehicle -0.025, first-mile walk -0.05,
-beyond one mile -0.075). The structure of the calculation follows the example
+values, averaged over the four trip purposes (`MC_Coefficients_*.txt`):
+in-vehicle `{python} f"{IVT_COEF:g}"`, first-mile walk
+`{python} f"{WALK_COEF:g}"`, beyond one mile
+`{python} f"{WALK_COEF * WALK_PENALTY_MULT:g}"`. The structure of the calculation follows the example
 workbook from David Ory (see Data sources); Step 9 reproduces that workbook's
 worked example using its own 3.5 mph and coefficients.
 
@@ -1014,4 +1020,4 @@ write_csv(result[["maz_id", "TAZID", "n_stops", "sum_boardings"]], "maz_transit_
 | Stop locations | TDM v1000 master network nodes, `WFv1000_MasterNet_20261125_Node.shp` | Joined to boardings on `N` |
 | Walk speed | TDM `GeneralParameters.block` (`walkspeed`) | `{python} f"{WALK_SPEED_MPH:g}"` mph |
 | Logsum method | *Example Logsum Walk Access to Transit Calculation.xlsx* | As received from David Ory by email, Dec 9, 2026 (workbook not kept in the repo). Defines the calculation; its own values (3.5 mph, 15-min threshold) are not used here |
-| Logsum coefficients | TDM `1_Inputs/0_GlobalData/4_ModeChoice/coeffs/MC_Coefficients_HBC.txt` | In-vehicle -0.025, first-mile walk -0.05, beyond one mile -0.075 (checked in the TDM repo on 2026-12-15) |
+| Logsum coefficients | TDM `1_Inputs/0_GlobalData/4_ModeChoice/coeffs/MC_Coefficients_{HBW,HBO,HBC,NHB}.txt` | Simple average over the four purposes (in-vehicle -0.045, -0.035, -0.025, -0.040 give -0.03625; walk 2x and 1.5x of that). Checked in the TDM repo on 2026-12-15 |
