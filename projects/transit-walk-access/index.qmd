@@ -46,11 +46,12 @@ re-render: the calculations, the text, the maps and the CSVs all follow.
 CUTOFF_MI = 2.0  # stops farther than this from a MAZ point are ignored
 WALK_SPEED_MPH = 2.5  # TDM default: GeneralParameters.block `walkspeed`
 
-# Logsum walk-time utility (same structure as the example workbook)
+# Logsum walk-time utility, TDM mode choice values (MC_Coefficients_HBC.txt):
+#   ivt_coef = -0.025; walk_coef_1 = -0.05 (first mile); walk_coef_gt_1 = -0.075 (beyond 1 mi)
 IVT_COEF = -0.025  # in-vehicle time coefficient, utility per minute
-WALK_COEF_MULT = 2.5  # walk time is this many times as onerous as in-vehicle time
-WALK_THRESHOLD_MIN = 15.0  # walk minutes beyond this are penalized further
-WALK_PENALTY_MULT = 2.0  # coefficient multiplier on minutes beyond the threshold
+WALK_COEF_MULT = 2.0  # first-mile walk coefficient = this x IVT_COEF (-0.05)
+WALK_THRESHOLD_MI = 1.0  # walk beyond this distance is penalized further (TDM: 1 mile)
+WALK_PENALTY_MULT = 1.5  # beyond-threshold coefficient = this x first-mile coefficient (-0.075)
 
 # Presentation
 EXAMPLE_N_STOPS = 8  # worked example uses the MAZ whose stop count is closest to this
@@ -62,6 +63,7 @@ CRS = "EPSG:26912"  # UTM 12N, metres -- all distances measured here
 M_PER_MI = 1609.344
 WALK_COEF = IVT_COEF * WALK_COEF_MULT  # utility per walk minute
 MIN_PER_MI = 60 / WALK_SPEED_MPH
+WALK_THRESHOLD_MIN = WALK_THRESHOLD_MI * MIN_PER_MI  # the threshold as walk time (24 min at 2.5 mph)
 ```
 
 ## Method
@@ -112,8 +114,9 @@ The mean over every stop within the cutoff, weighted by boardings: a stop with
 
 Each stop's walk time $t_{mi} = d_{mi} / v_{walk} \times 60$ is turned into a
 utility, with walking beyond
-`{python} f"{WALK_THRESHOLD_MIN:g}"` minutes
-`{python} f"{WALK_PENALTY_MULT:g}"` times as onerous:
+`{python} f"{WALK_THRESHOLD_MI:g}"` mile
+(`{python} f"{WALK_THRESHOLD_MIN:g}"` minutes) costing
+`{python} f"{WALK_PENALTY_MULT:g}"` times as much per minute:
 
 $$
 u_{mi} = \beta_{walk}\,\big[\min(t_{mi}, T) + P\,\max(t_{mi} - T,\, 0)\big]
@@ -133,9 +136,11 @@ $$
 where $\beta_{walk}$ = `{python} f"{IVT_COEF:g}"` x
 `{python} f"{WALK_COEF_MULT:g}"` = `{python} f"{WALK_COEF:g}"` per minute,
 $T$ = `{python} f"{WALK_THRESHOLD_MIN:g}"` min and $P$ =
-`{python} f"{WALK_PENALTY_MULT:g}"`. The example workbook
-(*Example Logsum Walk Access to Transit Calculation.xlsx*) defines the same
-calculation; Step 9 reproduces its worked example.
+`{python} f"{WALK_PENALTY_MULT:g}"`. The coefficients are the TDM mode choice
+values (`MC_Coefficients_HBC.txt`: in-vehicle -0.025, first-mile walk -0.05,
+beyond one mile -0.075). The structure of the calculation follows the example
+workbook from David Ory (see Data sources); Step 9 reproduces that workbook's
+worked example using its own 3.5 mph and coefficients.
 
 Unlike the other three, the logsum rewards having **several good options**: two
 equally close stops give a shorter equivalent time than one. Because walk
@@ -593,8 +598,8 @@ txt = {
   every stop within the cutoff (a typical MAZ has
   `{python} txt["med_n_stops"]` of them), most well beyond the nearest. The
   cutoff therefore has a large effect on them.
-- The logsum is an *equivalent* time with minutes beyond
-  `{python} f"{WALK_THRESHOLD_MIN:g}"` counted
+- The logsum is an *equivalent* time in which each minute beyond
+  `{python} f"{WALK_THRESHOLD_MIN:g}"` min counts
   `{python} f"{WALK_PENALTY_MULT:g}"` times, so it can exceed the cutoff's
   walk time (`{python} txt["cutoff_min"]` min). That happens for
   `{python} txt["n_over"]` MAZs; their derived distance is above the cutoff too.
@@ -1008,4 +1013,5 @@ write_csv(result[["maz_id", "TAZID", "n_stops", "sum_boardings"]], "maz_transit_
 | Stop boardings | TDM v10.0-beta.2, base year 2023: `transit_brding_summary_node.csv` | Daily walk-access boardings per node |
 | Stop locations | TDM v1000 master network nodes, `WFv1000_MasterNet_20261125_Node.shp` | Joined to boardings on `N` |
 | Walk speed | TDM `GeneralParameters.block` (`walkspeed`) | `{python} f"{WALK_SPEED_MPH:g}"` mph |
-| Logsum method and parameters | *Example Logsum Walk Access to Transit Calculation.xlsx* | As received from David Ory by email, Dec 9, 2026. Defines the logsum formula and the in-vehicle coefficient, walk multiplier, threshold and penalty |
+| Logsum method | *Example Logsum Walk Access to Transit Calculation.xlsx* | As received from David Ory by email, Dec 9, 2026 (workbook not kept in the repo). Defines the calculation; its own values (3.5 mph, 15-min threshold) are not used here |
+| Logsum coefficients | TDM `1_Inputs/0_GlobalData/4_ModeChoice/coeffs/MC_Coefficients_HBC.txt` | In-vehicle -0.025, first-mile walk -0.05, beyond one mile -0.075 (checked in the TDM repo on 2026-12-15) |
