@@ -676,7 +676,7 @@ window.Quarto = {
 <section id="parameters" class="level2">
 <h2 class="anchored" data-anchor-id="parameters">Parameters</h2>
 <p>Everything that can reasonably change lives in this one cell. Edit a value and re-render: the calculations, the text, the maps and the CSVs all follow.</p>
-<div id="00549751" class="cell" data-execution_count="1">
+<div id="76dd4ec7" class="cell" data-execution_count="1">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># ---- Adjustable parameters -------------------------------------------------</span></span>
@@ -763,7 +763,7 @@ d_m = \frac{t_m \, v_{walk}}{60}
 <li><strong>MAZ location</strong> is its representative point, which always lies inside the polygon (a centroid can fall outside a curved or L-shaped one).</li>
 <li><strong>MAZs with no stop within the cutoff</strong> keep a row with empty (<code>NaN</code>) distance and time in the analysis. In the exported CSVs only, those empty values are filled with <strong>-99</strong>.</li>
 </ul>
-<div id="9912d1b5" class="cell" data-execution_count="2">
+<div id="0e7e45ec" class="cell" data-execution_count="2">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> geopandas <span class="im">as</span> gpd</span>
@@ -818,7 +818,7 @@ d_m = \frac{t_m \, v_{walk}}{60}
 <section id="read-the-maz-polygons" class="level3">
 <h3 class="anchored" data-anchor-id="read-the-maz-polygons">1.1 Read the MAZ polygons</h3>
 <p>MAZ polygons come from the <code>WasatchFrontMAZ</code> REST service, requested directly in EPSG:26912. The service names the ID field <code>maz_id</code>. The TAZ layer is loaded alongside for county names (used later for the maps).</p>
-<div id="e278bcff" class="cell" data-execution_count="3">
+<div id="71ae95c4" class="cell" data-execution_count="3">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>L <span class="op">=</span> ensure_layers([<span class="st">"maz"</span>, <span class="st">"taz"</span>])</span>
@@ -836,7 +836,7 @@ MAZ: 14,332 rows | CRS: EPSG:26912</code></pre>
 </section>
 <section id="reduce-each-polygon-to-a-point" class="level3">
 <h3 class="anchored" data-anchor-id="reduce-each-polygon-to-a-point">1.2 Reduce each polygon to a point</h3>
-<div id="69ab96ee" class="cell" data-execution_count="4">
+<div id="d7589a6a" class="cell" data-execution_count="4">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>maz_pts <span class="op">=</span> maz[[<span class="st">"maz_id"</span>, <span class="st">"TAZID"</span>, <span class="st">"geometry"</span>]].copy()</span>
@@ -899,7 +899,7 @@ MAZ: 14,332 rows | CRS: EPSG:26912</code></pre>
 <section id="step-2.-raw-boardings" class="level2">
 <h2 class="anchored" data-anchor-id="step-2.-raw-boardings">Step 2. Raw boardings</h2>
 <p>The TDM writes boardings per <strong>route x node x period x access mode</strong>. Here is the file as it comes, with only the columns we need.</p>
-<div id="b27a3e27" class="cell" data-execution_count="5">
+<div id="0c3fd05e" class="cell" data-execution_count="5">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>boardings <span class="op">=</span> pd.read_csv(PATHS[<span class="st">"boardings"</span>], skipinitialspace<span class="op">=</span><span class="va">True</span>)</span>
@@ -1007,7 +1007,7 @@ MAZ: 14,332 rows | CRS: EPSG:26912</code></pre>
 </ul>
 <p>One node therefore appears in many rows (every route x period x access mode that passes through it). The next step collapses them to one number per node.</p>
 <p>Total boardings by period and access mode, as a sanity check on what the file holds:</p>
-<div id="e1a7472d" class="cell" data-execution_count="6">
+<div id="7ab55bb0" class="cell" data-execution_count="6">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>boardings.groupby([<span class="st">"Period"</span>, <span class="st">"AccessMode"</span>])[<span class="st">"Board"</span>].<span class="bu">sum</span>().<span class="bu">round</span>(<span class="dv">0</span>).unstack()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
@@ -1053,7 +1053,7 @@ MAZ: 14,332 rows | CRS: EPSG:26912</code></pre>
 <section id="keep-walk-access-rows-only" class="level3">
 <h3 class="anchored" data-anchor-id="keep-walk-access-rows-only">3.1 Keep walk-access rows only</h3>
 <p>The analysis measures walking to transit, so riders who drove to a park-and-ride are left out of the weights.</p>
-<div id="173ba333" class="cell" data-execution_count="7">
+<div id="75d772c6" class="cell" data-execution_count="7">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>walk <span class="op">=</span> boardings.query(<span class="st">"AccessMode == 'walk'"</span>)</span>
@@ -1070,7 +1070,7 @@ Walk-access boardings: 88,209</code></pre>
 <section id="see-what-sum-per-node-means-on-one-stop" class="level3">
 <h3 class="anchored" data-anchor-id="see-what-sum-per-node-means-on-one-stop">3.2 See what “sum per node” means on one stop</h3>
 <p>Take a single busy node and look at its raw rows. Each row is one route in one period; the stop’s daily boardings are their sum.</p>
-<div id="124c793b" class="cell" data-execution_count="8">
+<div id="cb4f2a44" class="cell" data-execution_count="8">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>example_node <span class="op">=</span> walk.groupby(<span class="st">"N"</span>)[<span class="st">"Board"</span>].<span class="bu">sum</span>().idxmax()  <span class="co"># busiest walk-access node</span></span>
@@ -1204,7 +1204,7 @@ Walk-access boardings: 88,209</code></pre>
 <section id="sum-every-node-the-same-way" class="level3">
 <h3 class="anchored" data-anchor-id="sum-every-node-the-same-way">3.3 Sum every node the same way</h3>
 <p>The same operation, applied to all nodes at once: group by <code>N</code> and add up <code>Board</code>.</p>
-<div id="d898f349" class="cell" data-execution_count="9">
+<div id="1ddd30ef" class="cell" data-execution_count="9">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a>stop_board <span class="op">=</span> (</span>
@@ -1284,7 +1284,7 @@ Walk-access boardings: 88,209</code></pre>
 <section id="keep-only-real-stops" class="level3">
 <h3 class="anchored" data-anchor-id="keep-only-real-stops">3.4 Keep only real stops</h3>
 <p>A route passes through many nodes where it does not stop. Those nodes carry zero boardings. A <strong>stop</strong> here is a node with daily walk boardings &gt; 0. Zero boardings would give a stop zero weight anyway, so dropping them changes only the stop counts, not the weighted distances.</p>
-<div id="ee403372" class="cell" data-execution_count="10">
+<div id="21f7753f" class="cell" data-execution_count="10">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb15"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a>stop_board <span class="op">=</span> stop_board[stop_board[<span class="st">"boardings"</span>] <span class="op">&gt;</span> <span class="dv">0</span>]</span>
@@ -1351,7 +1351,7 @@ Total daily walk-access boardings: 88,209</code></pre>
 <p>The boarding file has no coordinates. Stop locations come from the TDM v1000 master network node shapefile (2026-11-25), joined on <code>N</code>. GDAL filters the shapefile on read (<code>where</code>), so only the stop nodes and the <code>N</code> column are loaded, not all network nodes.</p>
 <section id="read-the-stop-nodes" class="level3">
 <h3 class="anchored" data-anchor-id="read-the-stop-nodes">4.1 Read the stop nodes</h3>
-<div id="20fcc8d3" class="cell" data-execution_count="11">
+<div id="6d8e6291" class="cell" data-execution_count="11">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb17"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a>stop_ids <span class="op">=</span> stop_board[<span class="st">"stop_id"</span>].tolist()</span>
@@ -1372,7 +1372,7 @@ Total daily walk-access boardings: 88,209</code></pre>
 <section id="join-boardings-to-locations" class="level3">
 <h3 class="anchored" data-anchor-id="join-boardings-to-locations">4.2 Join boardings to locations</h3>
 <p>Every stop must have a location, and each node must match exactly one boardings row.</p>
-<div id="ba9a899b" class="cell" data-execution_count="12">
+<div id="d439caf0" class="cell" data-execution_count="12">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb19"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> nodes[<span class="st">"N"</span>].is_unique</span>
@@ -1441,7 +1441,7 @@ Total daily walk-access boardings: 88,209</code></pre>
 <p>We want a <strong>long table with one row per MAZ-stop pair</strong> within the cutoff. Conceptually that is every MAZ x every stop, filtered to <span class="math inline">\(d \le\)</span> 2 mi. A KD-tree returns only the pairs inside the cutoff, giving the same table without building every pair.</p>
 <section id="find-the-pairs" class="level3">
 <h3 class="anchored" data-anchor-id="find-the-pairs">5.1 Find the pairs</h3>
-<div id="17727a69" class="cell" data-execution_count="13">
+<div id="f7188703" class="cell" data-execution_count="13">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb20"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a>maz_xy <span class="op">=</span> np.column_stack([maz_pts.geometry.x, maz_pts.geometry.y])</span>
@@ -1460,7 +1460,7 @@ Total daily walk-access boardings: 88,209</code></pre>
 <section id="label-them" class="level3">
 <h3 class="anchored" data-anchor-id="label-them">5.2 Label them</h3>
 <p><code>i</code> and <code>j</code> are row positions; swap them for MAZ and stop IDs, convert metres to miles, and attach the stop’s boardings.</p>
-<div id="98a4e8a1" class="cell" data-execution_count="14">
+<div id="3c23cb38" class="cell" data-execution_count="14">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb22"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a>pairs <span class="op">=</span> pd.DataFrame(</span>
@@ -1564,7 +1564,7 @@ Total daily walk-access boardings: 88,209</code></pre>
 <section id="its-stops" class="level3">
 <h3 class="anchored" data-anchor-id="its-stops">6.1 Its stops</h3>
 <p>The same table feeds all four methods. The last four columns are only needed by the logsum: walk time, penalized walk time, utility, and the stop’s weight in the logsum.</p>
-<div id="7b2ecaef" class="cell" data-execution_count="15">
+<div id="4eb0f1a9" class="cell" data-execution_count="15">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb24"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a>stops_per_maz <span class="op">=</span> pairs.groupby(<span class="st">"maz_id"</span>).size()</span>
@@ -1703,7 +1703,7 @@ Total daily walk-access boardings: 88,209</code></pre>
 <ul class="nav nav-tabs" role="tablist"><li class="nav-item" role="presentation"><a class="nav-link active" id="tabset-2-1-tab" data-bs-toggle="tab" data-bs-target="#tabset-2-1" role="tab" aria-controls="tabset-2-1" aria-selected="true" href="">Nearest stop</a></li><li class="nav-item" role="presentation"><a class="nav-link" id="tabset-2-2-tab" data-bs-toggle="tab" data-bs-target="#tabset-2-2" role="tab" aria-controls="tabset-2-2" aria-selected="false" href="">Average distance</a></li><li class="nav-item" role="presentation"><a class="nav-link" id="tabset-2-3-tab" data-bs-toggle="tab" data-bs-target="#tabset-2-3" role="tab" aria-controls="tabset-2-3" aria-selected="false" href="">Weighted average</a></li><li class="nav-item" role="presentation"><a class="nav-link" id="tabset-2-4-tab" data-bs-toggle="tab" data-bs-target="#tabset-2-4" role="tab" aria-controls="tabset-2-4" aria-selected="false" href="">Logsum</a></li></ul>
 <div class="tab-content">
 <div id="tabset-2-1" class="tab-pane active" role="tabpanel" aria-labelledby="tabset-2-1-tab">
-<div id="cc677d1b" class="cell" data-execution_count="16">
+<div id="8d78e017" class="cell" data-execution_count="16">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb26"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a>ex_nearest_mi <span class="op">=</span> ex[<span class="st">"dist_mi"</span>].<span class="bu">min</span>()</span>
@@ -1719,7 +1719,7 @@ time      = 0.681 mi / 2.5 mph x 60 = 16.4 min</code></pre>
 </div>
 </div>
 <div id="tabset-2-2" class="tab-pane" role="tabpanel" aria-labelledby="tabset-2-2-tab">
-<div id="e2b5b07b" class="cell" data-execution_count="17">
+<div id="5bcb6958" class="cell" data-execution_count="17">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb28"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a>ex_average_mi <span class="op">=</span> ex[<span class="st">"dist_mi"</span>].mean()</span>
@@ -1735,7 +1735,7 @@ time      = 1.270 mi / 2.5 mph x 60 = 30.5 min</code></pre>
 </div>
 </div>
 <div id="tabset-2-3" class="tab-pane" role="tabpanel" aria-labelledby="tabset-2-3-tab">
-<div id="ce58adcc" class="cell" data-execution_count="18">
+<div id="1fa85a0b" class="cell" data-execution_count="18">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb30"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a>num <span class="op">=</span> ex[<span class="st">"d_x_b"</span>].<span class="bu">sum</span>()</span>
@@ -1758,7 +1758,7 @@ time        = 1.130 mi / 2.5 mph x 60 = 27.1 min</code></pre>
 <p>The weighted distance sits closer to the busy stops than the plain mean does.</p>
 </div>
 <div id="tabset-2-4" class="tab-pane" role="tabpanel" aria-labelledby="tabset-2-4-tab">
-<div id="2d60ebdf" class="cell" data-execution_count="19">
+<div id="f1c4e7fa" class="cell" data-execution_count="19">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb32"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a>sum_w <span class="op">=</span> ex[<span class="st">"b_x_expu"</span>].<span class="bu">sum</span>()</span>
@@ -1792,7 +1792,7 @@ equiv. distance = 26.0 min x 2.5 mph / 60 = 1.084 mi</code></pre>
 <p>Step 6 was a group of rows reduced to a few numbers per method. Here is that operation applied to all MAZs at once with <code>groupby("maz_id")</code>.</p>
 <section id="aggregate-the-pairs" class="level3">
 <h3 class="anchored" data-anchor-id="aggregate-the-pairs">7.1 Aggregate the pairs</h3>
-<div id="970df2ab" class="cell" data-execution_count="20">
+<div id="70d7ad95" class="cell" data-execution_count="20">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb34"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb34-1"><a href="#cb34-1" aria-hidden="true" tabindex="-1"></a>pairs[<span class="st">"d_x_b"</span>] <span class="op">=</span> pairs[<span class="st">"dist_mi"</span>] <span class="op">*</span> pairs[<span class="st">"boardings"</span>]</span>
@@ -1891,7 +1891,7 @@ equiv. distance = 26.0 min x 2.5 mph / 60 = 1.084 mi</code></pre>
 <section id="finish-each-method" class="level3">
 <h3 class="anchored" data-anchor-id="finish-each-method">7.2 Finish each method</h3>
 <p>Each method ends as a distance (mi) and a time (min). The first three get time from distance; the logsum goes the other way, from its equivalent time to a distance.</p>
-<div id="f325af6e" class="cell" data-execution_count="21">
+<div id="90a3590b" class="cell" data-execution_count="21">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb35"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb35-1"><a href="#cb35-1" aria-hidden="true" tabindex="-1"></a>den <span class="op">=</span> agg[<span class="st">"sum_boardings"</span>].where(agg[<span class="st">"sum_boardings"</span>] <span class="op">&gt;</span> <span class="dv">0</span>)  <span class="co"># NaN guards a divide by zero</span></span>
@@ -1969,7 +1969,7 @@ equiv. distance = 26.0 min x 2.5 mph / 60 = 1.084 mi</code></pre>
 <section id="attach-back-to-every-maz" class="level3">
 <h3 class="anchored" data-anchor-id="attach-back-to-every-maz">7.3 Attach back to every MAZ</h3>
 <p>A left join keeps MAZs with no stop within the cutoff (their <code>n_stops</code> becomes 0, the rest stay empty). The geometry is held once, here; all four methods are columns of this one table.</p>
-<div id="504f91e8" class="cell" data-execution_count="22">
+<div id="14d5cc67" class="cell" data-execution_count="22">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb36"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb36-1"><a href="#cb36-1" aria-hidden="true" tabindex="-1"></a>result <span class="op">=</span> maz[[<span class="st">"maz_id"</span>, <span class="st">"TAZID"</span>, <span class="st">"geometry"</span>]].merge(</span>
@@ -2132,7 +2132,7 @@ equiv. distance = 26.0 min x 2.5 mph / 60 = 1.084 mi</code></pre>
 </section>
 <section id="step-8.-results" class="level2">
 <h2 class="anchored" data-anchor-id="step-8.-results">Step 8. Results</h2>
-<div id="8b45b06d" class="cell" data-execution_count="23">
+<div id="bb78ff78" class="cell" data-execution_count="23">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb37"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb37-1"><a href="#cb37-1" aria-hidden="true" tabindex="-1"></a>has <span class="op">=</span> result[result[<span class="st">"n_stops"</span>] <span class="op">&gt;</span> <span class="dv">0</span>]</span>
@@ -2181,78 +2181,78 @@ equiv. distance = 26.0 min x 2.5 mph / 60 = 1.084 mi</code></pre>
 <style type="text/css">
 </style>
 
-<table id="T_4df3c" class="caption-top table table-sm table-striped small">
+<table id="T_31553" class="caption-top table table-sm table-striped small">
 <caption>Walk access for MAZs with at least one stop within the cutoff</caption>
 <thead>
 <tr class="header">
 <th class="blank" data-quarto-table-cell-role="th">&nbsp;</th>
 <th class="blank level0" data-quarto-table-cell-role="th">&nbsp;</th>
-<th id="T_4df3c_level0_col0" class="col_heading level0 col0" data-quarto-table-cell-role="th">p10</th>
-<th id="T_4df3c_level0_col1" class="col_heading level0 col1" data-quarto-table-cell-role="th">median</th>
-<th id="T_4df3c_level0_col2" class="col_heading level0 col2" data-quarto-table-cell-role="th">p90</th>
-<th id="T_4df3c_level0_col3" class="col_heading level0 col3" data-quarto-table-cell-role="th">max</th>
+<th id="T_31553_level0_col0" class="col_heading level0 col0" data-quarto-table-cell-role="th">p10</th>
+<th id="T_31553_level0_col1" class="col_heading level0 col1" data-quarto-table-cell-role="th">median</th>
+<th id="T_31553_level0_col2" class="col_heading level0 col2" data-quarto-table-cell-role="th">p90</th>
+<th id="T_31553_level0_col3" class="col_heading level0 col3" data-quarto-table-cell-role="th">max</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<th rowspan="2" id="T_4df3c_level0_row0" class="row_heading level0 row0" data-quarto-table-cell-role="th">Nearest stop</th>
-<th id="T_4df3c_level1_row0" class="row_heading level1 row0" data-quarto-table-cell-role="th">Distance (mi)</th>
-<td id="T_4df3c_row0_col0" class="data row0 col0">0.10</td>
-<td id="T_4df3c_row0_col1" class="data row0 col1">0.33</td>
-<td id="T_4df3c_row0_col2" class="data row0 col2">1.37</td>
-<td id="T_4df3c_row0_col3" class="data row0 col3">2.00</td>
+<th rowspan="2" id="T_31553_level0_row0" class="row_heading level0 row0" data-quarto-table-cell-role="th">Nearest stop</th>
+<th id="T_31553_level1_row0" class="row_heading level1 row0" data-quarto-table-cell-role="th">Distance (mi)</th>
+<td id="T_31553_row0_col0" class="data row0 col0">0.10</td>
+<td id="T_31553_row0_col1" class="data row0 col1">0.33</td>
+<td id="T_31553_row0_col2" class="data row0 col2">1.37</td>
+<td id="T_31553_row0_col3" class="data row0 col3">2.00</td>
 </tr>
 <tr class="even">
-<th id="T_4df3c_level1_row1" class="row_heading level1 row1" data-quarto-table-cell-role="th">Time (min)</th>
-<td id="T_4df3c_row1_col0" class="data row1 col0">2.42</td>
-<td id="T_4df3c_row1_col1" class="data row1 col1">7.82</td>
-<td id="T_4df3c_row1_col2" class="data row1 col2">32.86</td>
-<td id="T_4df3c_row1_col3" class="data row1 col3">47.92</td>
+<th id="T_31553_level1_row1" class="row_heading level1 row1" data-quarto-table-cell-role="th">Time (min)</th>
+<td id="T_31553_row1_col0" class="data row1 col0">2.42</td>
+<td id="T_31553_row1_col1" class="data row1 col1">7.82</td>
+<td id="T_31553_row1_col2" class="data row1 col2">32.86</td>
+<td id="T_31553_row1_col3" class="data row1 col3">47.92</td>
 </tr>
 <tr class="odd">
-<th rowspan="2" id="T_4df3c_level0_row2" class="row_heading level0 row2" data-quarto-table-cell-role="th">Average distance</th>
-<th id="T_4df3c_level1_row2" class="row_heading level1 row2" data-quarto-table-cell-role="th">Distance (mi)</th>
-<td id="T_4df3c_row2_col0" class="data row2 col0">1.04</td>
-<td id="T_4df3c_row2_col1" class="data row2 col1">1.31</td>
-<td id="T_4df3c_row2_col2" class="data row2 col2">1.65</td>
-<td id="T_4df3c_row2_col3" class="data row2 col3">2.00</td>
+<th rowspan="2" id="T_31553_level0_row2" class="row_heading level0 row2" data-quarto-table-cell-role="th">Average distance</th>
+<th id="T_31553_level1_row2" class="row_heading level1 row2" data-quarto-table-cell-role="th">Distance (mi)</th>
+<td id="T_31553_row2_col0" class="data row2 col0">1.04</td>
+<td id="T_31553_row2_col1" class="data row2 col1">1.31</td>
+<td id="T_31553_row2_col2" class="data row2 col2">1.65</td>
+<td id="T_31553_row2_col3" class="data row2 col3">2.00</td>
 </tr>
 <tr class="even">
-<th id="T_4df3c_level1_row3" class="row_heading level1 row3" data-quarto-table-cell-role="th">Time (min)</th>
-<td id="T_4df3c_row3_col0" class="data row3 col0">24.91</td>
-<td id="T_4df3c_row3_col1" class="data row3 col1">31.38</td>
-<td id="T_4df3c_row3_col2" class="data row3 col2">39.65</td>
-<td id="T_4df3c_row3_col3" class="data row3 col3">47.92</td>
+<th id="T_31553_level1_row3" class="row_heading level1 row3" data-quarto-table-cell-role="th">Time (min)</th>
+<td id="T_31553_row3_col0" class="data row3 col0">24.91</td>
+<td id="T_31553_row3_col1" class="data row3 col1">31.38</td>
+<td id="T_31553_row3_col2" class="data row3 col2">39.65</td>
+<td id="T_31553_row3_col3" class="data row3 col3">47.92</td>
 </tr>
 <tr class="odd">
-<th rowspan="2" id="T_4df3c_level0_row4" class="row_heading level0 row4" data-quarto-table-cell-role="th">Weighted average</th>
-<th id="T_4df3c_level1_row4" class="row_heading level1 row4" data-quarto-table-cell-role="th">Distance (mi)</th>
-<td id="T_4df3c_row4_col0" class="data row4 col0">0.96</td>
-<td id="T_4df3c_row4_col1" class="data row4 col1">1.32</td>
-<td id="T_4df3c_row4_col2" class="data row4 col2">1.70</td>
-<td id="T_4df3c_row4_col3" class="data row4 col3">2.00</td>
+<th rowspan="2" id="T_31553_level0_row4" class="row_heading level0 row4" data-quarto-table-cell-role="th">Weighted average</th>
+<th id="T_31553_level1_row4" class="row_heading level1 row4" data-quarto-table-cell-role="th">Distance (mi)</th>
+<td id="T_31553_row4_col0" class="data row4 col0">0.96</td>
+<td id="T_31553_row4_col1" class="data row4 col1">1.32</td>
+<td id="T_31553_row4_col2" class="data row4 col2">1.70</td>
+<td id="T_31553_row4_col3" class="data row4 col3">2.00</td>
 </tr>
 <tr class="even">
-<th id="T_4df3c_level1_row5" class="row_heading level1 row5" data-quarto-table-cell-role="th">Time (min)</th>
-<td id="T_4df3c_row5_col0" class="data row5 col0">23.06</td>
-<td id="T_4df3c_row5_col1" class="data row5 col1">31.72</td>
-<td id="T_4df3c_row5_col2" class="data row5 col2">40.88</td>
-<td id="T_4df3c_row5_col3" class="data row5 col3">47.92</td>
+<th id="T_31553_level1_row5" class="row_heading level1 row5" data-quarto-table-cell-role="th">Time (min)</th>
+<td id="T_31553_row5_col0" class="data row5 col0">23.06</td>
+<td id="T_31553_row5_col1" class="data row5 col1">31.72</td>
+<td id="T_31553_row5_col2" class="data row5 col2">40.88</td>
+<td id="T_31553_row5_col3" class="data row5 col3">47.92</td>
 </tr>
 <tr class="odd">
-<th rowspan="2" id="T_4df3c_level0_row6" class="row_heading level0 row6" data-quarto-table-cell-role="th">Logsum</th>
-<th id="T_4df3c_level1_row6" class="row_heading level1 row6" data-quarto-table-cell-role="th">Distance (mi)</th>
-<td id="T_4df3c_row6_col0" class="data row6 col0">0.81</td>
-<td id="T_4df3c_row6_col1" class="data row6 col1">1.22</td>
-<td id="T_4df3c_row6_col2" class="data row6 col2">1.95</td>
-<td id="T_4df3c_row6_col3" class="data row6 col3">2.50</td>
+<th rowspan="2" id="T_31553_level0_row6" class="row_heading level0 row6" data-quarto-table-cell-role="th">Logsum</th>
+<th id="T_31553_level1_row6" class="row_heading level1 row6" data-quarto-table-cell-role="th">Distance (mi)</th>
+<td id="T_31553_row6_col0" class="data row6 col0">0.81</td>
+<td id="T_31553_row6_col1" class="data row6 col1">1.22</td>
+<td id="T_31553_row6_col2" class="data row6 col2">1.95</td>
+<td id="T_31553_row6_col3" class="data row6 col3">2.50</td>
 </tr>
 <tr class="even">
-<th id="T_4df3c_level1_row7" class="row_heading level1 row7" data-quarto-table-cell-role="th">Time (min)</th>
-<td id="T_4df3c_row7_col0" class="data row7 col0">19.35</td>
-<td id="T_4df3c_row7_col1" class="data row7 col1">29.36</td>
-<td id="T_4df3c_row7_col2" class="data row7 col2">46.83</td>
-<td id="T_4df3c_row7_col3" class="data row7 col3">59.88</td>
+<th id="T_31553_level1_row7" class="row_heading level1 row7" data-quarto-table-cell-role="th">Time (min)</th>
+<td id="T_31553_row7_col0" class="data row7 col0">19.35</td>
+<td id="T_31553_row7_col1" class="data row7 col1">29.36</td>
+<td id="T_31553_row7_col2" class="data row7 col2">46.83</td>
+<td id="T_31553_row7_col3" class="data row7 col3">59.88</td>
 </tr>
 </tbody>
 </table>
@@ -2263,7 +2263,7 @@ equiv. distance = 26.0 min x 2.5 mph / 60 = 1.084 mi</code></pre>
 <h3 class="anchored" data-anchor-id="maps-by-county">8.2 Maps by county</h3>
 <p>One map per county, north to south. Each map shows the county’s boundary within the model area (its TAZs merged), which is the full county everywhere except Box Elder. MAZs outside the county are faded, and grey MAZs have no stop within the cutoff. All methods share one color scale, from 0 to the cutoff’s walk time, so the tabs can be compared directly; a value above the scale (possible for the logsum) takes the darkest color. The legend reads in both units: walk time is distance / 2.5 mph, so each tick is both a distance (left) and a time (right).</p>
 <p>Click any map to enlarge it, then use the arrows to step through the counties.</p>
-<div id="c066184b" class="cell" data-execution_count="25">
+<div id="27bb4e24" class="cell" data-execution_count="25">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb39"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb39-1"><a href="#cb39-1" aria-hidden="true" tabindex="-1"></a>TEXT_PRIMARY, TEXT_MUTED, NO_DATA <span class="op">=</span> <span class="st">"#151515"</span>, <span class="st">"#7f7a76"</span>, <span class="st">"#e3e1df"</span></span>
@@ -2652,7 +2652,7 @@ Figure&nbsp;4: Logsum equivalent walk distance and time by MAZ, by county (north
 </div>
 </div>
 <p>Interactive map for local exploration only (<code>eval: false</code>, not rendered on the site). Run the cell in an interactive session to open it; change <code>col</code> to look at another method.</p>
-<div id="20417881" class="cell" data-execution_count="30">
+<div id="bc764bfc" class="cell" data-execution_count="30">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb44"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb44-1"><a href="#cb44-1" aria-hidden="true" tabindex="-1"></a>col <span class="op">=</span> <span class="st">"logsum"</span></span>
@@ -2684,7 +2684,7 @@ Figure&nbsp;4: Logsum equivalent walk distance and time by MAZ, by county (north
 <section id="distribution" class="level3">
 <h3 class="anchored" data-anchor-id="distribution">8.3 Distribution</h3>
 <p>The four distance measures for the same MAZs, on the same scale. Walk time is distance x 24 min/mi, so it has the same shape. Hover a bar for its range and MAZ count.</p>
-<div id="3ec624af" class="cell" data-execution_count="31">
+<div id="3f3baebd" class="cell" data-execution_count="31">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb45"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb45-1"><a href="#cb45-1" aria-hidden="true" tabindex="-1"></a>BIN <span class="op">=</span> <span class="fl">0.05</span>  <span class="co"># histogram bin width, mi</span></span>
@@ -2759,7 +2759,7 @@ Figure&nbsp;5: Distribution of MAZ distance to transit, four ways. Dashed line =
 <section id="step-9.-quality-checks" class="level2">
 <h2 class="anchored" data-anchor-id="step-9.-quality-checks">Step 9. Quality checks</h2>
 <p>The main check recomputes every MAZ’s result for <strong>all four methods by brute force</strong>: the full MAZ x stop distance matrix (in chunks, to limit memory), filtered to the cutoff, then reduced. It must match the KD-tree result exactly, both the stop count and each method’s distance, for every MAZ.</p>
-<div id="493bdda9" class="cell" data-execution_count="32">
+<div id="54959b8e" class="cell" data-execution_count="32">
 <details class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb47"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb47-1"><a href="#cb47-1" aria-hidden="true" tabindex="-1"></a>CHUNK <span class="op">=</span> <span class="dv">1000</span></span>
@@ -2849,90 +2849,90 @@ Figure&nbsp;5: Distribution of MAZ distance to transit, four ways. Dashed line =
 <style type="text/css">
 </style>
 
-<table id="T_037a7" class="caption-top table table-sm table-striped small">
+<table id="T_d39bf" class="caption-top table table-sm table-striped small">
 <caption>Quality checks</caption>
 <thead>
 <tr class="header">
-<th id="T_037a7_level0_col0" class="col_heading level0 col0" data-quarto-table-cell-role="th">Check</th>
-<th id="T_037a7_level0_col1" class="col_heading level0 col1" data-quarto-table-cell-role="th">Pass</th>
-<th id="T_037a7_level0_col2" class="col_heading level0 col2" data-quarto-table-cell-role="th">Detail</th>
+<th id="T_d39bf_level0_col0" class="col_heading level0 col0" data-quarto-table-cell-role="th">Check</th>
+<th id="T_d39bf_level0_col1" class="col_heading level0 col1" data-quarto-table-cell-role="th">Pass</th>
+<th id="T_d39bf_level0_col2" class="col_heading level0 col2" data-quarto-table-cell-role="th">Detail</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td id="T_037a7_row0_col0" class="data row0 col0">maz_id is unique</td>
-<td id="T_037a7_row0_col1" class="data row0 col1">True</td>
-<td id="T_037a7_row0_col2" class="data row0 col2">14,332 MAZs</td>
+<td id="T_d39bf_row0_col0" class="data row0 col0">maz_id is unique</td>
+<td id="T_d39bf_row0_col1" class="data row0 col1">True</td>
+<td id="T_d39bf_row0_col2" class="data row0 col2">14,332 MAZs</td>
 </tr>
 <tr class="even">
-<td id="T_037a7_row1_col0" class="data row1 col0">Every representative point lies inside its MAZ</td>
-<td id="T_037a7_row1_col1" class="data row1 col1">True</td>
-<td id="T_037a7_row1_col2" class="data row1 col2"></td>
+<td id="T_d39bf_row1_col0" class="data row1 col0">Every representative point lies inside its MAZ</td>
+<td id="T_d39bf_row1_col1" class="data row1 col1">True</td>
+<td id="T_d39bf_row1_col2" class="data row1 col2"></td>
 </tr>
 <tr class="odd">
-<td id="T_037a7_row2_col0" class="data row2 col0">Every stop node found in the network</td>
-<td id="T_037a7_row2_col1" class="data row2 col1">True</td>
-<td id="T_037a7_row2_col2" class="data row2 col2">1,701 stops requested, 1,701 read</td>
+<td id="T_d39bf_row2_col0" class="data row2 col0">Every stop node found in the network</td>
+<td id="T_d39bf_row2_col1" class="data row2 col1">True</td>
+<td id="T_d39bf_row2_col2" class="data row2 col2">1,701 stops requested, 1,701 read</td>
 </tr>
 <tr class="even">
-<td id="T_037a7_row3_col0" class="data row3 col0">Walk boardings conserved (file = stops)</td>
-<td id="T_037a7_row3_col1" class="data row3 col1">True</td>
-<td id="T_037a7_row3_col2" class="data row3 col2">88,208.9 vs 88,208.9</td>
+<td id="T_d39bf_row3_col0" class="data row3 col0">Walk boardings conserved (file = stops)</td>
+<td id="T_d39bf_row3_col1" class="data row3 col1">True</td>
+<td id="T_d39bf_row3_col2" class="data row3 col2">88,208.9 vs 88,208.9</td>
 </tr>
 <tr class="odd">
-<td id="T_037a7_row4_col0" class="data row4 col0">Brute force: same stop count for every MAZ</td>
-<td id="T_037a7_row4_col1" class="data row4 col1">True</td>
-<td id="T_037a7_row4_col2" class="data row4 col2">0 mismatches</td>
+<td id="T_d39bf_row4_col0" class="data row4 col0">Brute force: same stop count for every MAZ</td>
+<td id="T_d39bf_row4_col1" class="data row4 col1">True</td>
+<td id="T_d39bf_row4_col2" class="data row4 col2">0 mismatches</td>
 </tr>
 <tr class="even">
-<td id="T_037a7_row5_col0" class="data row5 col0">Brute force: same 'Nearest stop' distance for every MAZ</td>
-<td id="T_037a7_row5_col1" class="data row5 col1">True</td>
-<td id="T_037a7_row5_col2" class="data row5 col2">max abs diff 0.0e+00 mi</td>
+<td id="T_d39bf_row5_col0" class="data row5 col0">Brute force: same 'Nearest stop' distance for every MAZ</td>
+<td id="T_d39bf_row5_col1" class="data row5 col1">True</td>
+<td id="T_d39bf_row5_col2" class="data row5 col2">max abs diff 0.0e+00 mi</td>
 </tr>
 <tr class="odd">
-<td id="T_037a7_row6_col0" class="data row6 col0">Brute force: same 'Average distance' distance for every MAZ</td>
-<td id="T_037a7_row6_col1" class="data row6 col1">True</td>
-<td id="T_037a7_row6_col2" class="data row6 col2">max abs diff 4.4e-16 mi</td>
+<td id="T_d39bf_row6_col0" class="data row6 col0">Brute force: same 'Average distance' distance for every MAZ</td>
+<td id="T_d39bf_row6_col1" class="data row6 col1">True</td>
+<td id="T_d39bf_row6_col2" class="data row6 col2">max abs diff 4.4e-16 mi</td>
 </tr>
 <tr class="even">
-<td id="T_037a7_row7_col0" class="data row7 col0">Brute force: same 'Weighted average' distance for every MAZ</td>
-<td id="T_037a7_row7_col1" class="data row7 col1">True</td>
-<td id="T_037a7_row7_col2" class="data row7 col2">max abs diff 1.1e-15 mi</td>
+<td id="T_d39bf_row7_col0" class="data row7 col0">Brute force: same 'Weighted average' distance for every MAZ</td>
+<td id="T_d39bf_row7_col1" class="data row7 col1">True</td>
+<td id="T_d39bf_row7_col2" class="data row7 col2">max abs diff 1.1e-15 mi</td>
 </tr>
 <tr class="odd">
-<td id="T_037a7_row8_col0" class="data row8 col0">Brute force: same 'Logsum' distance for every MAZ</td>
-<td id="T_037a7_row8_col1" class="data row8 col1">True</td>
-<td id="T_037a7_row8_col2" class="data row8 col2">max abs diff 1.3e-15 mi</td>
+<td id="T_d39bf_row8_col0" class="data row8 col0">Brute force: same 'Logsum' distance for every MAZ</td>
+<td id="T_d39bf_row8_col1" class="data row8 col1">True</td>
+<td id="T_d39bf_row8_col2" class="data row8 col2">max abs diff 1.3e-15 mi</td>
 </tr>
 <tr class="even">
-<td id="T_037a7_row9_col0" class="data row9 col0">Nearest &lt;= average, and every distance within the cutoff (not the logsum)</td>
-<td id="T_037a7_row9_col1" class="data row9 col1">True</td>
-<td id="T_037a7_row9_col2" class="data row9 col2">11,951 MAZs with stops</td>
+<td id="T_d39bf_row9_col0" class="data row9 col0">Nearest &lt;= average, and every distance within the cutoff (not the logsum)</td>
+<td id="T_d39bf_row9_col1" class="data row9 col1">True</td>
+<td id="T_d39bf_row9_col2" class="data row9 col2">11,951 MAZs with stops</td>
 </tr>
 <tr class="odd">
-<td id="T_037a7_row10_col0" class="data row10 col0">Logsum time &gt;= penalized time of the nearest stop</td>
-<td id="T_037a7_row10_col1" class="data row10 col1">True</td>
-<td id="T_037a7_row10_col2" class="data row10 col2"></td>
+<td id="T_d39bf_row10_col0" class="data row10 col0">Logsum time &gt;= penalized time of the nearest stop</td>
+<td id="T_d39bf_row10_col1" class="data row10 col1">True</td>
+<td id="T_d39bf_row10_col2" class="data row10 col2"></td>
 </tr>
 <tr class="even">
-<td id="T_037a7_row11_col0" class="data row11 col0">Logsum time &lt;= boarding-weighted penalized time</td>
-<td id="T_037a7_row11_col1" class="data row11 col1">True</td>
-<td id="T_037a7_row11_col2" class="data row11 col2"></td>
+<td id="T_d39bf_row11_col0" class="data row11 col0">Logsum time &lt;= boarding-weighted penalized time</td>
+<td id="T_d39bf_row11_col1" class="data row11 col1">True</td>
+<td id="T_d39bf_row11_col2" class="data row11 col2"></td>
 </tr>
 <tr class="odd">
-<td id="T_037a7_row12_col0" class="data row12 col0">One-stop MAZs: logsum = that stop's penalized time</td>
-<td id="T_037a7_row12_col1" class="data row12 col1">True</td>
-<td id="T_037a7_row12_col2" class="data row12 col2">317 MAZs</td>
+<td id="T_d39bf_row12_col0" class="data row12 col0">One-stop MAZs: logsum = that stop's penalized time</td>
+<td id="T_d39bf_row12_col1" class="data row12 col1">True</td>
+<td id="T_d39bf_row12_col2" class="data row12 col2">317 MAZs</td>
 </tr>
 <tr class="even">
-<td id="T_037a7_row13_col0" class="data row13 col0">Workbook example reproduced (3.5 mph, its coefficients)</td>
-<td id="T_037a7_row13_col1" class="data row13 col1">True</td>
-<td id="T_037a7_row13_col2" class="data row13 col2">9.4357 vs 9.4357 min</td>
+<td id="T_d39bf_row13_col0" class="data row13 col0">Workbook example reproduced (3.5 mph, its coefficients)</td>
+<td id="T_d39bf_row13_col1" class="data row13 col1">True</td>
+<td id="T_d39bf_row13_col2" class="data row13 col2">9.4357 vs 9.4357 min</td>
 </tr>
 <tr class="odd">
-<td id="T_037a7_row14_col0" class="data row14 col0">MAZs with stops all have walk boardings &gt; 0</td>
-<td id="T_037a7_row14_col1" class="data row14 col1">True</td>
-<td id="T_037a7_row14_col2" class="data row14 col2"></td>
+<td id="T_d39bf_row14_col0" class="data row14 col0">MAZs with stops all have walk boardings &gt; 0</td>
+<td id="T_d39bf_row14_col1" class="data row14 col1">True</td>
+<td id="T_d39bf_row14_col2" class="data row14 col2"></td>
 </tr>
 </tbody>
 </table>
@@ -2974,7 +2974,7 @@ Figure&nbsp;5: Distribution of MAZ distance to transit, four ways. Dashed line =
 </tbody>
 </table>
 <p>A fifth file, <code>maz_transit_walk_access_details.csv</code>, carries each MAZ’s <code>TAZID</code>, <code>n_stops</code> (stops within the cutoff) and <code>sum_boardings</code> (daily walk boardings at those stops) for context and filtering.</p>
-<div id="1cc90d86" class="cell" data-execution_count="34">
+<div id="7919cf48" class="cell" data-execution_count="34">
 <details class="code-fold">
 <summary>Export CSV data</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb49"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb49-1"><a href="#cb49-1" aria-hidden="true" tabindex="-1"></a>PATHS[<span class="st">"out"</span>].mkdir(parents<span class="op">=</span><span class="va">True</span>, exist_ok<span class="op">=</span><span class="va">True</span>)</span>
