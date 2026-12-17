@@ -40,31 +40,15 @@ Then [results](#step-8), [maps](#step-8-2), [quality checks](#step-9), and [one 
 
 ## Parameters
 
-Everything that can reasonably change lives in this one cell. Edit a value and
-re-render: the calculations, the text, the maps and the CSVs all follow.
+Settings for the whole analysis live in this one cell. Edit a value and
+re-render: the calculations, the text, the maps and the CSVs all follow. The
+TDM logsum coefficients are set separately, in the Logsum tab of
+[Step 6.2](#step-6-2), next to where they are used.
 
 ```{python}
-# ---- Adjustable parameters -------------------------------------------------
-import numpy as np
-
+# ---- Adjustable parameters (whole analysis) --------------------------------
 CUTOFF_MI = 2.0  # stops farther than this from a MAZ point are ignored
 WALK_SPEED_MPH = 2.5  # TDM default: GeneralParameters.block `walkspeed`
-
-# Logsum walk-time utility: simple average of the four TDM purposes' mode choice
-# coefficients (MC_Coefficients_HBW/HBO/HBC/NHB.txt). In every file the first-mile
-# walk coefficient is 2 x ivt_coef and the beyond-one-mile coefficient is 1.5 x that.
-#   ivt_coef: HBW -0.045, HBO -0.035, HBC -0.025, NHB -0.040  ->  mean -0.03625
-IVT_COEF = np.mean([-0.045, -0.035, -0.025, -0.040])  # in-vehicle time coefficient, utility per minute
-WALK_COEF_MULT = 2.0  # first-mile walk coefficient = this x IVT_COEF (mean -0.0725)
-WALK_THRESHOLD_MI = 1.0  # walk beyond this distance is penalized further (TDM: 1 mile)
-WALK_PENALTY_MULT = 1.5  # beyond-threshold coefficient = this x first-mile coefficient (mean -0.10875)
-
-# ---- Fixed / derived -------------------------------------------------------
-CRS = "EPSG:26912"  # UTM 12N, metres -- all distances measured here
-M_PER_MI = 1609.344
-WALK_COEF = IVT_COEF * WALK_COEF_MULT  # utility per walk minute
-MIN_PER_MI = 60 / WALK_SPEED_MPH
-WALK_THRESHOLD_MIN = WALK_THRESHOLD_MI * MIN_PER_MI  # the threshold as walk time (24 min at 2.5 mph)
 ```
 
 ## Method
@@ -114,10 +98,8 @@ The mean over every stop within the cutoff, weighted by boardings: a stop with
 ### Logsum
 
 Each stop's walk time $t_{mi} = d_{mi} / v_{walk} \times 60$ is turned into a
-utility, with walking beyond
-`{python} f"{WALK_THRESHOLD_MI:g}"` mile
-(`{python} f"{WALK_THRESHOLD_MIN:g}"` minutes) costing
-`{python} f"{WALK_PENALTY_MULT:g}"` times as much per minute:
+utility, with walking beyond a threshold $T$ (the TDM's one mile) costing $P$
+times as much per minute:
 
 $$
 u_{mi} = \beta_{walk}\,\big[\min(t_{mi}, T) + P\,\max(t_{mi} - T,\, 0)\big]
@@ -134,16 +116,13 @@ t_m = \frac{L_m}{\beta_{walk}}
 d_m = \frac{t_m \, v_{walk}}{60}
 $$
 
-where $\beta_{walk}$ = `{python} f"{IVT_COEF:g}"` x
-`{python} f"{WALK_COEF_MULT:g}"` = `{python} f"{WALK_COEF:g}"` per minute,
-$T$ = `{python} f"{WALK_THRESHOLD_MIN:g}"` min and $P$ =
-`{python} f"{WALK_PENALTY_MULT:g}"`. The coefficients are the TDM mode choice
-values, averaged over the four trip purposes (`MC_Coefficients_*.txt`):
-in-vehicle `{python} f"{IVT_COEF:g}"`, first-mile walk
-`{python} f"{WALK_COEF:g}"`, beyond one mile
-`{python} f"{WALK_COEF * WALK_PENALTY_MULT:g}"`. The structure of the calculation follows the example
-workbook from David Ory (see Data sources); Step 9 reproduces that workbook's
-worked example using its own 3.5 mph and coefficients.
+where $\beta_{walk}$ is the first-mile walk coefficient, $T$ the threshold as
+walk time and $P$ the penalty multiplier. Their values are set in
+the Logsum tab of [Step 6.2](#step-6-2): the TDM mode choice
+coefficients (`MC_Coefficients_*.txt`) averaged over the four trip purposes. The structure of
+the calculation follows the example workbook from David Ory (see Data sources);
+Step 9 reproduces that workbook's worked example using its own 3.5 mph and
+coefficients.
 
 Unlike the other three, the logsum rewards having **several good options**: two
 equally close stops give a shorter equivalent time than one. Because walk
@@ -180,6 +159,9 @@ from shapely.geometry import box
 
 from gis_adhoc_analyses.layer_cache import ensure_layers
 
+CRS = "EPSG:26912"  # UTM 12N, metres -- all distances measured here
+M_PER_MI = 1609.344
+
 PATHS = {
     # TDM node-level boardings, one row per route x node x period x access mode
     "boardings": "_data/raw/___v10.0-beta.2__Base Year__2023___transit_brding_summary_node.csv",
@@ -198,24 +180,12 @@ METHODS = {
 }
 
 
-def penalized_min(t_min, thr=WALK_THRESHOLD_MIN, pen=WALK_PENALTY_MULT):
-    """Walk minutes with minutes beyond the threshold counted `pen` times."""
-    t_min = np.asarray(t_min, dtype=float)
-    return np.minimum(t_min, thr) + pen * np.maximum(t_min - thr, 0)
-
-
-def logsum_time_min(dist_mi, boardings, speed=WALK_SPEED_MPH, coef=WALK_COEF, thr=WALK_THRESHOLD_MIN, pen=WALK_PENALTY_MULT):
-    """Logsum equivalent walk time (min) over one MAZ's stops."""
-    d, b = np.asarray(dist_mi, dtype=float), np.asarray(boardings, dtype=float)
-    u = coef * penalized_min(d / speed * 60, thr, pen)
-    return np.log((b * np.exp(u)).sum() / b.sum()) / coef
-
-
 pd.set_option("display.max_columns", 30)
 plt.rcParams["font.family"] = "Poppins"  # WFRC brand typeface
 ```
 
 ## Step 1. MAZ points {#step-1}
+
 ### 1.1 Read the MAZ polygons
 
 MAZ polygons come from the `WasatchFrontMAZ` REST service, requested directly in
@@ -240,6 +210,7 @@ maz_pts.head()
 ```
 
 ## Step 2. Raw boardings {#step-2}
+
 The TDM writes boardings per **route x node x period x access mode**. Here is
 the file as it comes, with only the columns we need.
 
@@ -270,6 +241,7 @@ boardings.groupby(["Period", "AccessMode"])["Board"].sum().round(0).unstack()
 ```
 
 ## Step 3. Daily walk boardings per stop {#step-3}
+
 This is the weight $b_i$ in the formula. We build it in three small moves.
 
 ### 3.1 Keep walk-access rows only
@@ -332,6 +304,7 @@ stop_board.describe().T
 ```
 
 ## Step 4. Stop locations {#step-4}
+
 The boarding file has no coordinates. Stop locations come from the TDM v1000
 master network node shapefile (2026-11-25), joined on `N`. GDAL filters the
 shapefile on read (`where`), so only the stop nodes and the `N` column are
@@ -368,6 +341,7 @@ stops_b.head()
 ```
 
 ## Step 5. MAZ-to-stop distances {#step-5}
+
 We want a **long table with one row per MAZ-stop pair** within the cutoff.
 Conceptually that is every MAZ x every stop, filtered to $d \le$ `{python} f"{CUTOFF_MI:g}"` mi. A KD-tree
 returns only the pairs inside the cutoff, giving the same table without
@@ -406,32 +380,26 @@ pairs.sort_values(["maz_id", "dist_mi"]).head(8)
 ```
 
 ## Step 6. Worked example: one MAZ {#step-6}
+
 Before doing all MAZs at once, here is the full calculation for a single MAZ,
 so each number in each formula can be seen. We pick the MAZ whose stop count is
-closest to 8.
+closest to 8. Each per-stop column is added to `pairs` for **every** MAZ-stop
+pair at once (one vectorized line each); the tables below only show this MAZ's
+rows.
 
 ### 6.1 Its stops
-
-The same table feeds all four methods. The last four columns are only needed by
-the logsum: walk time, penalized walk time, utility, and the stop's weight in the
-logsum.
 
 ```{python}
 stops_per_maz = pairs.groupby("maz_id").size()
 example_maz = (stops_per_maz - 8).abs().idxmin()  # the MAZ with about 8 stops: a short, readable table
+is_ex = pairs["maz_id"] == example_maz
 
-ex = pairs.query("maz_id == @example_maz").sort_values("dist_mi").reset_index(drop=True)
-ex["d_x_b"] = ex["dist_mi"] * ex["boardings"]  # distance x boardings (weighted numerator)
-ex["time_min"] = ex["dist_mi"] / WALK_SPEED_MPH * 60
-ex["pen_min"] = penalized_min(ex["time_min"])
-ex["utility"] = WALK_COEF * ex["pen_min"]
-ex["b_x_expu"] = ex["boardings"] * np.exp(ex["utility"])
-
+ex = pairs[is_ex].sort_values("dist_mi")
 print(f"MAZ {example_maz}: {len(ex)} stops within {CUTOFF_MI:g} mi")
-ex[["stop_id", "dist_mi", "boardings", "d_x_b", "time_min", "pen_min", "utility", "b_x_expu"]].round(3)
+ex[["stop_id", "dist_mi", "boardings"]].round(3)
 ```
 
-### 6.2 The four methods
+### 6.2 The four methods {#step-6-2}
 
 ::: {.panel-tabset group="method"}
 
@@ -458,11 +426,15 @@ print(f"time      = {ex_average_mi:.3f} mi / {WALK_SPEED_MPH:g} mph x 60 = {ex_a
 #### Weighted average
 
 ```{python}
+pairs["d_x_b"] = pairs["dist_mi"] * pairs["boardings"]  # distance x boardings, every pair
+
+ex = pairs[is_ex].sort_values("dist_mi")
 num = ex["d_x_b"].sum()
 den = ex["boardings"].sum()
 ex_weighted_mi = num / den
 ex_weighted_min = ex_weighted_mi / WALK_SPEED_MPH * 60
 
+display(ex[["stop_id", "dist_mi", "boardings", "d_x_b"]].round(3))
 print(f"sum(d x b)  = {num:,.2f}")
 print(f"sum(b)      = {den:,.2f}")
 print(f"weighted d  = {num:,.2f} / {den:,.2f} = {ex_weighted_mi:.3f} mi")
@@ -473,13 +445,56 @@ The weighted distance sits closer to the busy stops than the plain mean does.
 
 #### Logsum
 
+The logsum needs a few TDM settings: the mode choice coefficients
+(`1_Inputs/0_GlobalData/4_ModeChoice/coeffs/MC_Coefficients_*.txt`), as simple
+averages over the four trip purposes. In every file the first-mile walk
+coefficient is 2 x the in-vehicle coefficient, and the coefficient beyond one
+mile is 1.5 x that.
+
 ```{python}
+# ---- TDM parameters (logsum only) ------------------------------------------
+IVT_COEFS = {"HBW": -0.045, "HBO": -0.035, "HBC": -0.025, "NHB": -0.040}  # ivt_coef by purpose
+IVT_COEF = np.mean(list(IVT_COEFS.values()))  # in-vehicle time, utility per minute
+WALK_COEF_MULT = 2.0  # first-mile walk coefficient = this x IVT_COEF
+WALK_THRESHOLD_MI = 1.0  # walk beyond this distance is penalized further (TDM: 1 mile)
+WALK_PENALTY_MULT = 1.5  # beyond-threshold coefficient = this x first-mile coefficient
+```
+
+Two values follow from them: the first-mile walk coefficient, and the threshold
+as walk time. The small function counts walk minutes beyond the threshold extra;
+it is used here, and again in the quality checks.
+
+```{python}
+WALK_COEF = IVT_COEF * WALK_COEF_MULT  # utility per walk minute (first mile)
+WALK_THRESHOLD_MIN = WALK_THRESHOLD_MI / WALK_SPEED_MPH * 60  # threshold as walk time
+
+
+def penalized_min(t_min, thr=WALK_THRESHOLD_MIN, pen=WALK_PENALTY_MULT):
+    """Walk minutes, counting minutes beyond the threshold `pen` times."""
+    t_min = np.asarray(t_min, dtype=float)
+    return np.minimum(t_min, thr) + pen * np.maximum(t_min - thr, 0)
+
+
+print(f"beta_walk = {WALK_COEF:g} per min | threshold = {WALK_THRESHOLD_MIN:g} min | penalty x{WALK_PENALTY_MULT:g}")
+```
+
+Then one column at a time, for every pair: walk time, penalized walk time,
+utility, and the stop's weight in the logsum.
+
+```{python}
+pairs["time_min"] = pairs["dist_mi"] / WALK_SPEED_MPH * 60
+pairs["pen_min"] = penalized_min(pairs["time_min"])
+pairs["utility"] = WALK_COEF * pairs["pen_min"]
+pairs["b_x_expu"] = pairs["boardings"] * np.exp(pairs["utility"])
+
+ex = pairs[is_ex].sort_values("dist_mi")
 sum_w = ex["b_x_expu"].sum()
 den = ex["boardings"].sum()
 ex_logsum = np.log(sum_w / den)
 ex_logsum_min = ex_logsum / WALK_COEF
 ex_logsum_mi = ex_logsum_min * WALK_SPEED_MPH / 60
 
+display(ex[["stop_id", "dist_mi", "boardings", "time_min", "pen_min", "utility", "b_x_expu"]].round(3))
 print(f"sum(b x exp(u)) = {sum_w:,.3f}")
 print(f"sum(b)          = {den:,.2f}")
 print(f"logsum          = ln({sum_w:,.3f} / {den:,.2f}) = {ex_logsum:.4f}")
@@ -487,23 +502,19 @@ print(f"equiv. time     = {ex_logsum:.4f} / {WALK_COEF:g} = {ex_logsum_min:.1f} 
 print(f"equiv. distance = {ex_logsum_min:.1f} min x {WALK_SPEED_MPH:g} mph / 60 = {ex_logsum_mi:.3f} mi")
 ```
 
-The function `logsum_time_min()` used in the quality checks gives the same
-answer: `{python} f"{logsum_time_min(ex['dist_mi'], ex['boardings']):.1f}"` min.
-
 :::
 
 ## Step 7. The same calculation for every MAZ {#step-7}
+
 Step 6 was a group of rows reduced to a few numbers per method. Here is that
 operation applied to all MAZs at once with `groupby("maz_id")`.
 
 ### 7.1 Aggregate the pairs
 
-```{python}
-pairs["d_x_b"] = pairs["dist_mi"] * pairs["boardings"]
-pairs["time_min"] = pairs["dist_mi"] / WALK_SPEED_MPH * 60
-pairs["pen_min"] = penalized_min(pairs["time_min"])
-pairs["b_x_expu"] = pairs["boardings"] * np.exp(WALK_COEF * pairs["pen_min"])
+The per-stop columns (`d_x_b`, `b_x_expu`) were already added to `pairs` in
+Step 6.2 for every MAZ, so this is only the group-and-sum.
 
+```{python}
 agg = pairs.groupby("maz_id").agg(
     n_stops=("stop_id", "size"),
     sum_boardings=("boardings", "sum"),
@@ -557,8 +568,10 @@ result.drop(columns="geometry").describe()
 ```
 
 ## Step 8. Results {#step-8}
+
 ```{python}
 has = result[result["n_stops"] > 0]
+MIN_PER_MI = 60 / WALK_SPEED_MPH
 cutoff_min = CUTOFF_MI * MIN_PER_MI  # the cutoff, as walk time
 n_over = (has["logsum_time_min"] > cutoff_min).sum()
 txt = {
@@ -851,6 +864,7 @@ ojs_define(dist_long=dist_long, dist_order=list(dist_panels.values()), x_max=x_m
 ```
 
 ## Step 9. Quality checks {#step-9}
+
 The main check recomputes every MAZ's result for **all four methods by brute
 force**: the full MAZ x stop distance matrix (in chunks, to limit memory),
 filtered to the cutoff, then reduced. It must match the KD-tree result exactly,
@@ -900,7 +914,10 @@ one_ok = np.allclose(one["logsum_time_min"], penalized_min(one["nearest_time_min
 
 # The workbook example (5 stops, its own 3.5 mph and coefficients) reproduces its logsum minutes
 WB_D, WB_B, WB_EXPECTED = [0.1, 0.25, 0.5, 0.75, 1.5], [10, 50, 100, 75, 20], 9.435667592
-wb_got = logsum_time_min(WB_D, WB_B, speed=3.5, coef=-0.025 * 2.5, thr=15, pen=2)
+wb = pd.DataFrame({"d": WB_D, "b": WB_B})
+wb["pen"] = penalized_min(wb["d"] / 3.5 * 60, thr=15, pen=2)  # workbook: 3.5 mph, 15 min, x2
+wb["b_x_expu"] = wb["b"] * np.exp(-0.025 * 2.5 * wb["pen"])  # workbook: ivt -0.025, walk 2.5 x ivt
+wb_got = np.log(wb["b_x_expu"].sum() / wb["b"].sum()) / (-0.025 * 2.5)
 
 checks = pd.DataFrame(
     [
