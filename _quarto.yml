@@ -12,7 +12,7 @@ metadata-files:
 website:
   title: "Exploratory GIS Analyses"
   description: >
-    Wasatch Front Regional Council -- ad hoc geospatial analyses, tracked
+    Wasatch Front Regional Council -- exploratory GIS analyses, tracked
     for code, process, and results.
   site-url: "https://wfrcanalytics.github.io/GIS-adhoc-analyses"
   favicon: "_extensions/WFRCAnalytics/wfrc-brand/assets/logo/abbreviated/WFRC_logo_abbreviated_color_transparent.png"
