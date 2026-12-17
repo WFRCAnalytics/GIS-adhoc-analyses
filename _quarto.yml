@@ -10,7 +10,7 @@ metadata-files:
   - _extensions/WFRCAnalytics/wfrc-brand/wfrc-shared.yml
 
 website:
-  title: "Geospatial Analyses"
+  title: "Exploratory GIS Analyses"
   description: >
     Wasatch Front Regional Council -- ad hoc geospatial analyses, tracked
     for code, process, and results.

@@ -1,5 +1,5 @@
 ---
-title: "Geospatial Analyses"
+title: "Exploratory GIS Analyses"
 subtitle: "Wasatch Front Regional Council"
 ---
 
