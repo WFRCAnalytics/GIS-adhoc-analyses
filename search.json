@@ -398,7 +398,7 @@
   {
     "objectID": "index.html",
     "href": "index.html",
-    "title": "Geospatial Analyses",
+    "title": "Exploratory GIS Analyses",
     "section": "",
     "text": "A working index of ad hoc geospatial analyses for WFRC. Each analysis lives in its own folder under projects/, with its own data sources, script/notebook, and outputs. See README.md and CLAUDE.md at the repo root for conventions.\nTo start a new analysis, copy projects/_template/ (its underscore prefix keeps it – and any other in-progress scaffold folder – out of this published site by convention).",
     "crumbs": [
@@ -408,7 +408,7 @@
   {
     "objectID": "index.html#center-buildout-capacity",
     "href": "index.html#center-buildout-capacity",
-    "title": "Geospatial Analyses",
+    "title": "Exploratory GIS Analyses",
     "section": "Center Buildout Capacity",
     "text": "Center Buildout Capacity\nREMM’s 2025 estimate, its 2055 forecast, and full buildout capacity for six Wasatch Choice Vision centers: Daybreak, Saratoga Springs Downtown, The Point, Ogden Downtown, Clearfield, and Farmington Station Park.\n\n\n\n\n\n\nHousing capacity across six WCV centers. Click to enlarge.\n\n\n\n\n\n\n\nEmployment capacity across six WCV centers. Click to enlarge.",
     "crumbs": [
@@ -418,7 +418,7 @@
   {
     "objectID": "index.html#transportation-choices",
     "href": "index.html#transportation-choices",
-    "title": "Geospatial Analyses",
+    "title": "Exploratory GIS Analyses",
     "section": "Transportation Choices",
     "text": "Transportation Choices\nPercent of the WFRC-region population within 1/4 mile of a dedicated bike facility, or a frequent bus route / transit stop / station, across seven scenarios: Existing 2027, plus No Build and RTP (Build) in each of 2036, 2046, and 2055.\n\n\n\nShare of population within 1/4 mile of a bike or transit facility, by scenario. Click to enlarge.",
     "crumbs": [
@@ -428,7 +428,7 @@
   {
     "objectID": "index.html#uta-transit-vmt-2026",
     "href": "index.html#uta-transit-vmt-2026",
-    "title": "Geospatial Analyses",
+    "title": "Exploratory GIS Analyses",
     "section": "UTA Transit VMT 2026",
     "text": "UTA Transit VMT 2026\nScheduled annual transit vehicle miles of travel for UTA in 2026 – about 21.8 million revenue miles – split by Local Bus, Express Bus, Bus Rapid, Light Rail, Streetcar, Flex, Commuter Rail, and Ski Bus, built trip by trip from the GTFS schedules in effect on each day of the year. Covers fixed-schedule service only (scheduled Flex routes are their own mode); on-demand/microtransit service is not included.\n\n\n\nDaily scheduled vehicle miles by mode, 2026. Click to enlarge.",
     "crumbs": [
@@ -438,7 +438,7 @@
   {
     "objectID": "index.html#maz-numbering",
     "href": "index.html#maz-numbering",
-    "title": "Geospatial Analyses",
+    "title": "Exploratory GIS Analyses",
     "section": "MAZ Numbering",
     "text": "MAZ Numbering\nAssigns a new consecutive MAZID (1 to N) to every Wasatch Front microzone (14,165 MAZs), numbered TAZ by TAZ and, within each TAZ, north to south then west to east by each MAZ’s representative point. Four ordering methods were compared side by side and the representative-point rule was chosen by vote.\n\n\n\nThe four sort methods considered, shown on the largest TAZ with more than 10 MAZs. Click to enlarge.",
     "crumbs": [
@@ -448,7 +448,7 @@
   {
     "objectID": "index.html#transit-walk-access",
     "href": "index.html#transit-walk-access",
-    "title": "Geospatial Analyses",
+    "title": "Exploratory GIS Analyses",
     "section": "Transit Walk Access",
     "text": "Transit Walk Access\nFour ways to measure straight-line walk distance and time from each Wasatch Front microzone (MAZ) to nearby transit stops, each offered as its own CSV: nearest stop, average distance to the stops within 2 miles, boarding-weighted average distance (stops weighted by their daily walk-access boardings from the travel demand model), and a logsum that rewards having several good stops nearby. Distance is converted to time at the model’s 2.5 mph walk speed. Cutoff, walk speed and logsum parameters are adjustable at the top of the page.\n\n\n\nBoarding-weighted walk time to transit by MAZ, Salt Lake County. Click to enlarge.",
     "crumbs": [
