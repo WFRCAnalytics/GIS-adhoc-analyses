@@ -400,7 +400,7 @@
     "href": "index.html",
     "title": "Exploratory GIS Analyses",
     "section": "",
-    "text": "A working index of ad hoc geospatial analyses for WFRC. Each analysis lives in its own folder under projects/, with its own data sources, script/notebook, and outputs. See README.md and CLAUDE.md at the repo root for conventions.\nTo start a new analysis, copy projects/_template/ (its underscore prefix keeps it – and any other in-progress scaffold folder – out of this published site by convention).",
+    "text": "A working index of exploratory GIS analyses for WFRC. Each analysis lives in its own folder under projects/, with its own data sources, script/notebook, and outputs. See README.md and CLAUDE.md at the repo root for conventions.\nTo start a new analysis, copy projects/_template/ (its underscore prefix keeps it – and any other in-progress scaffold folder – out of this published site by convention).",
     "crumbs": [
       "Home"
     ]
