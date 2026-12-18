@@ -3,7 +3,7 @@ title: "Transit Walk Access"
 subtitle: "Four ways to measure walk distance and time from MAZs to nearby transit stops"
 author: "Pukar Bhandari"
 date: 2026-12-04
-date-modified: 2026-12-15
+date-modified: 2026-12-18
 image: output/maz_walk_time_map_salt_lake.png
 fig-format: png  # plain PNG: Quarto's default retina format pins each image's display size, which breaks multi-column layouts
 fig-dpi: 200
@@ -47,9 +47,24 @@ TDM logsum coefficients are set separately, in the Logsum tab of
 
 ```{python}
 # ---- Adjustable parameters (whole analysis) --------------------------------
-CUTOFF_MI = 2.0  # stops farther than this from a MAZ point are ignored
+# 0.88 mi = 95th percentile of weighted walk access/egress distance, from the
+# WFRCAnalytics/DATA-OBS-Prep-For-TDM repo, 3-walk-access-cutoffs.qmd
+# (figure saved as output/walk_access_cutoff_distribution.png). Previously 2.0.
+CUTOFF_MI = 0.88  # stops farther than this from a MAZ point are ignored
 WALK_SPEED_MPH = 2.5  # TDM default: GeneralParameters.block `walkspeed`
 ```
+
+### Where the cutoff comes from
+
+The cutoff is the **95th percentile of observed walk access/egress distance**,
+0.88 mi, taken from the `3-walk-access-cutoffs.qmd` analysis in the
+[`WFRCAnalytics/DATA-OBS-Prep-For-TDM`](https://github.com/WFRCAnalytics/DATA-OBS-Prep-For-TDM)
+repository (figure reproduced below; not recomputed here). Stops beyond it are
+ignored, since few riders walk that far. An earlier version of this page used
+2 miles.
+
+![Distribution of walk access/egress distances (weighted), with the 95th percentile at 0.88 mi. Source: DATA-OBS-Prep-For-TDM, `3-walk-access-cutoffs.qmd`.](output/walk_access_cutoff_distribution.png){width=70%}
+
 
 ## Method
 
