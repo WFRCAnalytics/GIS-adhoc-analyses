@@ -16,7 +16,9 @@ Method decisions (2026-12-04):
 - Origins: `representative_point()` of each MAZ polygon.
 - Distance: straight-line, computed in EPSG:26912 metres and converted to
   miles (1 mi = 1,609.344 m); no reprojection.
-- Cutoff: 2 miles. Reported distances in miles.
+- Cutoff: 0.88 miles (2026-12-18; was 2 miles), the 95th percentile of walk
+  access/egress distance from `3-walk-access-cutoffs.qmd` in
+  `WFRCAnalytics/DATA-OBS-Prep-For-TDM`. Reported distances in miles.
 - Methods (2026-12-15 update: split into four CSVs, fields `maz_id`,
   `time_wtransit_acc`, `dist_wtransit_acc`): nearest, unweighted mean,
   boarding-weighted mean, and logsum (see the page and the example workbook
